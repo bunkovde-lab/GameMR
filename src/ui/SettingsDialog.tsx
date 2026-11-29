@@ -96,7 +96,7 @@ export function SavesPanel({ onLoaded, canSave = true, showNewGame = false, onNe
             <button className="btn danger" onClick={() => { if (confirm('Начать новую кампанию? Несохранённый прогресс будет потерян.')) { replaceGame(createInitialState()); onNewGame?.(); } }}>
               Новая кампания
             </button>
-            <button className="btn danger" onClick={() => { if (confirm('Начать новую песочницу? Текущий незавершённый сценарий будет заменён.')) { const fresh = createSandboxState(); replaceGame(fresh); saveToSlot(autoSlotFor(fresh), fresh).catch((e: Error) => notify('bad', `Автосохранение не удалось: ${e.message}`)); onNewGame?.(); } }} data-testid="new-sandbox">
+            <button className="btn danger" onClick={() => { if (confirm('Начать новую песочницу? Текущий незавершённый сценарий будет заменён.')) { const fresh = createSandboxState(undefined, getGame().sandbox?.records); replaceGame(fresh); saveToSlot(autoSlotFor(fresh), fresh).catch((e: Error) => notify('bad', `Автосохранение не удалось: ${e.message}`)); onNewGame?.(); } }} data-testid="new-sandbox">
               Новая песочница
             </button>
           </>

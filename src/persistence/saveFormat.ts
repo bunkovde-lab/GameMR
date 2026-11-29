@@ -92,6 +92,8 @@ const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, 
     const minute = Number.isInteger(s.minute) ? s.minute as number : 0;
     return { ...s, sandbox: { ...s.sandbox, duty: { nextAt: opened ? minute + 90 : null, generated: 0 } } };
   },
+  /** v13 → v14: новые поля статистики и прогрессии песочницы добавляются по мере игры. */
+  13: (s) => s,
 };
 
 export function toSaveFile(state: GameState, label: string, now: Date): SaveFile {

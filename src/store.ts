@@ -20,7 +20,7 @@ interface Snapshot {
 }
 
 /** Команды, после которых делается автосохранение (ТЗ §5.4). */
-const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT'];
+const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'ANALYZE_EVIDENCE', 'LINK_EVIDENCE', 'UNLINK_EVIDENCE', 'LINK_PAIR', 'INTERROGATE', 'REQUEST_CASE_PERMIT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT'];
 
 let snapshot: Snapshot = { game: createInitialState(), notice: null };
 let noticeId = 0;
@@ -47,7 +47,8 @@ export function dispatch(command: Command): boolean {
     const fresh = result.state.incidents.slice(before.incidents.length).map((i) => i.title).join(', ');
     notify('good', `Новый вызов: ${fresh}. Игра на паузе — решите, кого отправить.`);
   }
-  if (AUTOSAVE_AFTER.includes(command.type)) {
+  const sandboxDefeated = !before.sandbox?.defeatReason && !!result.state.sandbox?.defeatReason;
+  if (sandboxDefeated || AUTOSAVE_AFTER.includes(command.type)) {
     saveToSlot(autoSlotFor(result.state), result.state).catch((e: Error) => notify('bad', `Автосохранение не удалось: ${e.message}`));
   }
   return true;

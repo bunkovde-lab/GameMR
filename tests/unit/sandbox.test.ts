@@ -84,6 +84,45 @@ describe('Sandbox vertical slice: continuous play and case events', () => {
     expect(caseFile(s, 'c1')!.evidence.find((e) => e.id === 'e06')!.questionable).toBe(true);
   });
 
+  it('opens both field operations for case 431 and attaches the case warrant to each dispatch', () => {
+    let s = openedCase();
+    concludeSandboxCase(s, 'c1', 'audit');
+    s = ok(s, { type: 'ACK_SANDBOX_RESULT' });
+    const opener = s.incidents.find((i) => i.sandbox?.eventId === 'c2-open')!;
+    openCaseFromReport(s, report(s, opener.id), opener.templateId, () => {});
+    opener.state = 'resolved_success';
+    for (const [actionId, evidenceId] of [['a_search', 'e02'], ['a_protocols', 'e05']] as const) {
+      s.rng = { state: 0, cursor: 0 };
+      s = ok(s, { type: 'REQUEST_CASE_PERMIT', caseId: 'c2', actionId });
+      s = tick(s, 40);
+      expect(s.politics.permits.find((p) => p.caseId === 'c2' && p.actionId === actionId)?.status).toBe('granted');
+      s = ok(s, { type: 'CASE_ACTION', caseId: 'c2', actionId });
+      const event = s.incidents.find((i) => i.sandbox?.caseId === 'c2' && i.sandbox.actionId === actionId)!;
+      expect(permitBlocker(s, event.id, 'arrest')).toBeNull();
+      event.state = 'resolved_success';
+      resolveSandboxOperation(s, report(s, event.id));
+      expect(caseFile(s, 'c2')!.evidence.map((e) => e.id)).toContain(evidenceId);
+    }
+  });
+
+  it('unlocks all duty districts using current order and earned rewards', () => {
+    const s = openedCase();
+    const sb = s.sandbox!;
+    const progress = sb.progression!;
+    sb.order = SANDBOX_RULES.districtUnlockMinOrder - 1;
+    progress.reProgress = SANDBOX_RULES.districtUnlockRewardRe;
+    advanceSandboxMinute(s);
+    expect(sb.unlockedDistricts).toEqual(['admin']);
+    sb.order = SANDBOX_RULES.districtUnlockMinOrder;
+    for (let i = 0; i < 5; i++) {
+      progress.reProgress = SANDBOX_RULES.districtUnlockRewardRe;
+      advanceSandboxMinute(s);
+    }
+    expect(sb.unlockedDistricts).toHaveLength(6);
+    expect(progress.nextDistrict).toBeNull();
+    expect(sb.stats!.districtsOpened).toBe(6);
+  });
+
   it('an expired case event also creates an alternative branch', () => {
     const s = openedCase();
     const withField = ok(s, { type: 'CASE_ACTION', caseId: 'c1', actionId: 'a_route' });

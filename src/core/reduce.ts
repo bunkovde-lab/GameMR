@@ -164,6 +164,8 @@ export function reduce(state: GameState, command: Command): CommandResult {
           log(s, 'emergency_authority', `Чрезвычайное основание: ${inc.title}. Ответственный — руководитель дирекции; проверка в начале смены ${p.reviewShift}.`);
         }
       }
+      const fieldPermit = s.politics.permits.find((p) => p.caseId && p.incidentId === inc.id && p.status === 'granted');
+      if (inc.sandbox?.actionId && fieldPermit) fieldPermit.status = 'used';
       const cohesion = forecastTerms(s, draft).C;
       // Ручной состав: выбранные переходят в этот отряд, не поехавшие остаются в резерве без отряда.
       // Кто не поехал из-за ранения, лечения или учёбы — помнит своё место и вернётся сам.

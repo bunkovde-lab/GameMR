@@ -1,4 +1,5 @@
 import { tacticById } from '../../core/dispatch';
+import { caseDef, caseFile, evidenceDef } from '../../core/investigations';
 import { HEALTH_LOG } from '../../core/healthText';
 import { optionPDelta, pendingDecision } from '../../core/operations';
 import type { GameState, OperationReport } from '../../core/types';
@@ -64,11 +65,17 @@ export function DecisionDialog({ game }: { game: GameState }) {
 }
 
 /** Отчёт после операции (ТЗ §12): исход, задачи, люди, снаряжение, город. */
-export function OperationReportDialog({ game }: { game: GameState }) {
+export function OperationReportDialog({ game, onOpenCase }: { game: GameState; onOpenCase: (caseId: string) => void }) {
   const r = game.operationReports.find((x) => !x.seen);
   if (!r) return null;
   const o = OUTCOME[r.outcome];
   const ack = () => dispatch({ type: 'ACK_OPERATION_REPORT', reportId: r.id });
+  const incident = game.incidents.find((i) => i.id === r.incidentId);
+  const caseId = incident?.sandbox?.caseId;
+  const def = caseId ? caseDef(caseId) : undefined;
+  const file = caseId ? caseFile(game, caseId) : undefined;
+  const firstEvidence = def && file?.incidentId === r.incidentId && file.evidence[0]
+    ? evidenceDef(def, file.evidence[0].id) : undefined;
   return (
     <Modal
       title="Отчёт об операции"
@@ -76,13 +83,17 @@ export function OperationReportDialog({ game }: { game: GameState }) {
       onClose={ack}
       testId="operation-report"
       className="wide"
-      footer={<button className="btn primary" onClick={ack} data-testid="ack-report">Принято</button>}
+      footer={<>
+        {def && file && <button className="btn primary" onClick={() => { if (ack()) onOpenCase(def.id); }} data-testid="report-open-case">Открыть материалы дела №{def.number}</button>}
+        <button className={file ? 'btn' : 'btn primary'} onClick={ack} data-testid="ack-report">Принято</button>
+      </>}
     >
-      <SceneBand templateId={game.incidents.find((i) => i.id === r.incidentId)?.templateId} title={r.incidentTitle} short />
+      <SceneBand templateId={incident?.templateId} title={r.incidentTitle} short />
       <p className={`outcome ${o.tone}`} data-testid="report-outcome">{o.label}</p>
       {r.findings?.length ? (
         <ul className="plain-list findings" data-testid="report-findings">{r.findings.map((x) => <li key={x}>{x}</li>)}</ul>
       ) : null}
+      {firstEvidence && <p>Первая улика в материалах дела — <b>«{firstEvidence.title}»</b>.</p>}
       <div className="report-grid">
         <section>
           <h4 className="section-title">Задачи</h4>

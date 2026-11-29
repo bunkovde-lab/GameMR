@@ -56,8 +56,7 @@ test('real case operation opens the investigation and sandbox save survives relo
   const report = page.getByTestId('operation-report');
   await expect(report).toBeVisible({ timeout: 20_000 });
   await expect(report).toContainText('Пропажа регистратора');
-  await page.getByTestId('ack-report').click();
-  await page.getByTestId('nav-investigations').click();
+  await report.getByTestId('report-open-case').click();
   if (await page.getByTestId('case-help-close').count()) await page.getByTestId('case-help-close').click();
   await expect(page.getByTestId('case-c1')).toBeVisible();
   await expect(page.getByTestId('sandbox-case-summary')).toContainText('Что произошло');

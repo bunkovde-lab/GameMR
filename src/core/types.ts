@@ -285,7 +285,6 @@ export interface SandboxProgression {
   /** Накоплено РЕ для открытия следующего района */
   reProgress: number;
   /** Накоплено порядка для открытия следующего района */
-  orderProgress: number;
   /** Следующий район, который откроется через прогрессию */
   nextDistrict: DistrictId | null;
 }

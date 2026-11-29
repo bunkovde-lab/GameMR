@@ -177,7 +177,7 @@ type Log = (type: string, text: string) => void;
 /** Решения по запросам, срок которых наступил (каждую минуту смены и при переходе смены). */
 export function decidePermits(s: GameState, log: Log, all = false) {
   for (const p of s.politics.permits) {
-    if (p.status !== 'pending' || (!all && (p.decideMinute ?? 0) > s.minute)) continue;
+    if (p.caseId || p.status !== 'pending' || (!all && (p.decideMinute ?? 0) > s.minute)) continue;
     const inc = s.incidents.find((i) => i.id === p.incidentId);
     if (!inc || !isOpen(inc)) { p.status = 'expired'; p.note = 'Вызов закрыт до решения.'; continue; }
     const [v, n] = nextFloat(s.rng); s.rng = n;

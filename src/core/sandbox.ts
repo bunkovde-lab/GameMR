@@ -5,7 +5,7 @@ import { actionDef, caseDef, caseFile, completeFieldAction, courtChance } from '
 import { districtById } from './map/mapConfig';
 import { nextFloat, nextInt } from './rng';
 import { isOpen } from './selectors';
-import { setFlag } from './flags';
+import { hasFlag, setFlag } from './flags';
 import type {
   DistrictId, DutyKind, GameState, Incident, OperationReport, SandboxGoal, SandboxOutcome, SandboxState, SandboxSessionStats, SandboxRecord, Severity, Squad,
 } from './types';
@@ -44,6 +44,8 @@ const DATA = sandboxFile as unknown as {
     startingBalanceRe: number;
     squadSlotCostRe: number;
     maxSquads: number;
+    districtUnlockRewardRe: number;
+    districtUnlockMinOrder: number;
     eventDeadlineMinutes: number;
     fallbackDeadlineMinutes: number;
     recoveryMinutes: number;
@@ -67,6 +69,7 @@ const DATA = sandboxFile as unknown as {
 };
 
 export const SANDBOX_RULES = DATA.rules;
+export const nextSandboxDistrict = (sb: SandboxState) => DATA.districtOrder.find((d) => !sb.unlockedDistricts.includes(d)) ?? null;
 export const SANDBOX_GOAL_LABEL: Record<SandboxGoal, string> = {
   evidence: 'Улика',
   arrest: 'Задержание',
@@ -120,7 +123,8 @@ function emptyStats(startMinute: number): SandboxSessionStats {
 
 function ensureStats(s: GameState): SandboxSessionStats {
   const sb = s.sandbox!;
-  if (!sb.stats) sb.stats = emptyStats(s.minute);
+  if (!sb.stats) sb.stats = emptyStats(0);
+  sb.stats.districtsOpened = sb.unlockedDistricts.length;
   return sb.stats;
 }
 
@@ -133,13 +137,13 @@ function ensureRecords(s: GameState): SandboxRecord[] {
 function ensureProgression(s: GameState) {
   const sb = s.sandbox!;
   if (!sb.progression) {
-    const next = DATA.districtOrder.find((d) => !sb.unlockedDistricts.includes(d)) ?? null;
-    sb.progression = { reProgress: 0, orderProgress: 0, nextDistrict: next };
+    const next = nextSandboxDistrict(sb);
+    sb.progression = { reProgress: 0, nextDistrict: next };
   }
 }
 
 /** Отдельная фабрика: демонстрационные вызовы, особые операции и шесть отрядов кампании сюда не попадают. */
-export function createSandboxState(seed: number = DEFAULT_SEED): GameState {
+export function createSandboxState(seed: number = DEFAULT_SEED, records: SandboxRecord[] = []): GameState {
   const s = createInitialState(seed);
   const staffIds = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'];
   const base = SQUADS_DEMO.find((q) => q.id === 'axon')!;
@@ -170,8 +174,8 @@ export function createSandboxState(seed: number = DEFAULT_SEED): GameState {
     defeatReason: null,
     sliceComplete: false,
     stats: emptyStats(0),
-    records: [],
-    progression: { reProgress: 0, orderProgress: 0, nextDistrict: 'residential' },
+    records: records.slice(-3),
+    progression: { reProgress: 0, nextDistrict: 'residential' },
   };
   Object.assign(s, {
     mode: 'sandbox' as const,
@@ -242,9 +246,10 @@ export function startSandboxFieldAction(s: GameState, caseId: string, actionId: 
   if (!eventId) return null;
   const existing = s.incidents.find((i) => isOpen(i) && i.sandbox?.caseId === caseId && i.sandbox.actionId === actionId);
   if (existing) return existing;
-  const permit = s.politics.permits.find((p) => p.caseId === caseId && p.actionId === actionId && p.status === 'granted');
-  if (permit) permit.status = 'used';
-  return spawnSandboxEvent(s, eventId);
+  const incident = spawnSandboxEvent(s, eventId);
+  const permit = s.politics.permits.find((p) => p.caseId === caseId && p.actionId === actionId && p.status === 'granted' && p.expiresShift >= s.shift);
+  if (permit) permit.incidentId = incident.id;
+  return incident;
 }
 
 export function buySandboxSquad(s: GameState): string | null {
@@ -438,22 +443,17 @@ function spawnFailureBranch(s: GameState, inc: Incident) {
 /** Проверить, можно ли открыть следующий район через прогрессию (альтернатива сюжетным делам). */
 function checkSandboxProgression(s: GameState) {
   const sb = s.sandbox!;
+  if (sb.defeatReason) return;
   ensureProgression(s);
   const prog = sb.progression!;
-  if (!prog.nextDistrict) return;
-  if (sb.unlockedDistricts.includes(prog.nextDistrict)) {
-    prog.nextDistrict = DATA.districtOrder.find((d) => !sb.unlockedDistricts.includes(d)) ?? null;
-    return;
-  }
-  if (prog.reProgress >= 15 && prog.orderProgress >= 50) {
-    addUnique(sb.unlockedDistricts, prog.nextDistrict);
-    const stats = ensureStats(s);
-    stats.districtsOpened += 1;
-    log(s, 'sandbox_progression_unlock', `Открыт район через прогрессию: ${districtById(prog.nextDistrict)!.name}. Продолжайте расследование или дежурные вызовы.`);
-    prog.reProgress = 0;
-    prog.orderProgress = 0;
-    prog.nextDistrict = DATA.districtOrder.find((d) => !sb.unlockedDistricts.includes(d)) ?? null;
-  }
+  prog.nextDistrict = nextSandboxDistrict(sb);
+  if (!prog.nextDistrict || prog.reProgress < SANDBOX_RULES.districtUnlockRewardRe || sb.order < SANDBOX_RULES.districtUnlockMinOrder) return;
+  const opened = prog.nextDistrict;
+  sb.unlockedDistricts.push(opened);
+  prog.reProgress -= SANDBOX_RULES.districtUnlockRewardRe;
+  prog.nextDistrict = nextSandboxDistrict(sb);
+  ensureStats(s);
+  log(s, 'sandbox_progression_unlock', `Дирекция получила доступ к операциям в районе «${districtById(opened)!.name}».`);
 }
 
 /** Последствия уже разрешённой общей операции: улики, альтернативная ветвь, восстановление и шкалы песочницы. */
@@ -464,10 +464,10 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
   const stats = ensureStats(s);
 
   for (const c of report.casualties) {
+    if (c.after !== 'healthy' && c.after !== 'fatigued') stats.casualties += 1;
     if (c.after === 'dead') continue;
     const light = c.after === 'light_injury' || c.after === 'fatigued';
     sb.recovery[c.staffId] = s.minute + (light ? SANDBOX_RULES.lightRecoveryMinutes : SANDBOX_RULES.recoveryMinutes);
-    if (c.after !== 'healthy' && c.after !== 'fatigued') stats.casualties += 1;
   }
 
   if (inc.duty) {
@@ -494,7 +494,9 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
   if (!link) return;
   const def = sandboxEventDef(link.eventId)!;
   const success = report.outcome !== 'failure';
-  report.findings = [...(report.findings ?? []), success ? def.successText : def.failureText];
+  report.findings = [...(report.findings ?? []), success && link.fallback
+    ? 'Сведения получены по обходному пути. Источник отмечен в материалах дела.'
+    : success ? def.successText : def.failureText];
   if (report.outcome === 'success') changeVitals(s, { order: 2, readiness: 2 });
   else if (report.outcome === 'partial') changeVitals(s, { order: -3, legitimacy: -1, readiness: -4 });
   else changeVitals(s, { order: -8, legitimacy: -4, readiness: -12 });
@@ -516,7 +518,10 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
   const f = caseFile(s, link.caseId);
   if (!f || f.status !== 'open') return;
   if (success) {
-    completeFieldAction(s, link.caseId, link.actionId, (type, text, ids) => log(s, type, text, ids), report.outcome === 'partial' || link.fallback);
+    completeFieldAction(s, link.caseId, link.actionId, (type, text, ids) => log(s, type, text, ids), {
+      questionable: report.outcome === 'partial' || link.fallback,
+      fallback: link.fallback,
+    });
     if (link.fallback) log(s, 'sandbox_branch', 'Альтернативный источник сработал: сведения получены, но суд может счесть их менее надёжными.');
   } else {
     spawnFailureBranch(s, inc);
@@ -578,9 +583,6 @@ export function advanceSandboxMinute(s: GameState) {
     else if (!s.squads.some((q) => q.operation)) changeVitals(s, { readiness: 1 });
   }
 
-  ensureProgression(s);
-  const prog = sb.progression!;
-  if (sb.order > prog.orderProgress) prog.orderProgress = sb.order;
   checkSandboxProgression(s);
 
   if (!sb.defeatReason) advanceDuty(s);
@@ -657,17 +659,27 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
       sb.activeCaseId = cd.nextCaseId;
       const next = sandboxCaseDef(cd.nextCaseId)!;
       addUnique(sb.unlockedDistricts, next.districtId);
+      ensureProgression(s);
+      sb.progression!.nextDistrict = nextSandboxDistrict(sb);
+      stats.districtsOpened = sb.unlockedDistricts.length;
       if (cd.nextEventId && !s.incidents.some((i) => i.sandbox?.eventId === cd.nextEventId && isOpen(i))) spawnSandboxEvent(s, cd.nextEventId);
       log(s, 'sandbox_district_unlocked', `Открыт район: ${districtById(next.districtId)!.name}. Активно дело №${caseDef(cd.nextCaseId)!.number}.`);
     }
   }
   const text = sandboxCaseDef(caseId)![outcome];
+  const ker = caseId === 'c1' ? hasFlag(s, 'c1_idan_protected')
+    ? 'Кер дал показания лично. Его рассказ о вывезенной копии останется в материалах.'
+    : hasFlag(s, 'c1_idan_found') ? 'Отряд нашёл Кера. Его заявление передано следствию.'
+      : f.evidence.some((e) => e.id === 'e07')
+        ? 'У Дирекции осталась запись Кера. Лично допросить его не удалось.'
+        : 'К завершению дела местонахождение Кера оставалось неизвестным.' : '';
+  const episode = [ker, 'episode' in text ? text.episode : undefined].filter(Boolean).join(' ');
   sb.result = {
     caseId,
     outcome,
     title: text.title,
     text: text.text,
-    ...(outcome === 'full' && 'episode' in text && text.episode ? { episode: text.episode } : {}),
+    ...(episode ? { episode } : {}),
     ...(outcome === 'partial' && 'complication' in text && text.complication ? { complication: text.complication } : {}),
   };
   s.paused = true;

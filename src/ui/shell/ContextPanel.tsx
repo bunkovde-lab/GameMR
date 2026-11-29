@@ -171,7 +171,7 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
   return (
     <div data-testid="district-card" data-district={id}>
       <h3 className="card-title">{d.name}</h3>
-      {game.sandbox && <p className={locked ? 'warn' : controlled ? 'good' : 'known'} data-testid="district-sandbox-status">{locked ? 'Закрыто: откроется по итогу расследования.' : controlled ? 'Район под контролем дирекции.' : 'Район открыт для операций.'}</p>}
+      {game.sandbox && <p className={locked ? 'warn' : controlled ? 'good' : 'known'} data-testid="district-sandbox-status">{locked ? 'Закрыто: доступ расширяется по итогам работы Дирекции.' : controlled ? 'Район под контролем дирекции.' : 'Район открыт для операций.'}</p>}
       <p className="muted">{geo.description}</p>
       <dl className="kv">
         <dt>Безопасность</dt><dd>{d.safety}%</dd>
@@ -184,7 +184,7 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
           <li key={i.id}><button className="btn wide" onClick={() => onSelect({ kind: 'incident', id: i.id })}>{i.title}</button></li>
         ))}
       </ul>
-      <p className="hint">{game.sandbox ? 'Открытие следующего района зависит от итогового заключения активного дела.' : 'Районы — места происшествий и патрулирования, не территории для захвата.'}</p>
+      <p className="hint">{game.sandbox ? 'Следующий район открывается по итогам дела или за работу на дежурных вызовах.' : 'Районы — места происшествий и патрулирования, не территории для захвата.'}</p>
     </div>
   );
 }

@@ -240,7 +240,7 @@ export function MapView({ game, selection, previewSquadId, onSelect }: Props) {
                     data-locked={locked || undefined}
                     role="button"
                     tabIndex={0}
-                    aria-label={`Район: ${d.name}${locked ? '. Закрыт до итога расследования' : ''}`}
+                    aria-label={`Район: ${d.name}${locked ? '. Операции в районе пока недоступны' : ''}`}
                     onClick={() => onSelect({ kind: 'district', id: d.id })}
                     onKeyDown={keySelect(() => onSelect({ kind: 'district', id: d.id }))}
                     onPointerEnter={() => setHoverDistrict(d.id)}
@@ -276,7 +276,7 @@ export function MapView({ game, selection, previewSquadId, onSelect }: Props) {
                 className={`district-label${hoverDistrict === d.id ? ' hover' : ''}${selection?.kind === 'district' && selection.id === d.id ? ' selected' : ''}${locked ? ' locked' : ''}`}
                 style={{ left: x, top: y }}
                 data-testid={`district-label-${d.id}`}
-              >{d.name}{locked && <small>Закрыто расследованием</small>}</span>
+              >{d.name}{locked && <small>Доступ закрыт</small>}</span>
             );
           })}
           {layers.risks && game.districts.filter((d) => d.threat > 0).map((d) => {

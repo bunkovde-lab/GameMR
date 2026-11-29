@@ -109,7 +109,7 @@ export function App() {
   };
 
   const restartSandbox = () => {
-    const fresh = createSandboxState();
+    const fresh = createSandboxState(undefined, getGame().sandbox?.records);
     autoPauseOwnedRef.current = false;
     replaceGame(fresh);
     setDispatchFor(null);
@@ -177,7 +177,7 @@ export function App() {
       {game.phase === 'ACTIVE' && !settingsOpen && activeOp(game) && <SpecialOpDialog game={game} />}
       {game.phase !== 'BRIEFING' && !settingsOpen && !activeOp(game) && unseenOpReport(game) && <SpecialOpReportDialog game={game} />}
       {game.phase !== 'BRIEFING' && !settingsOpen && !dispatchFor && !sandboxOutcomeOpen && <DecisionDialog game={game} />}
-      {game.phase !== 'BRIEFING' && !settingsOpen && !dispatchFor && !pendingDecision(game) && !sandboxOutcomeOpen && <OperationReportDialog game={game} />}
+      {game.phase !== 'BRIEFING' && !settingsOpen && !dispatchFor && !pendingDecision(game) && !sandboxOutcomeOpen && <OperationReportDialog game={game} onOpenCase={(caseId) => uiDispatch({ type: 'OPEN_VIEW', view: 'investigations', caseId })} />}
       {!settingsOpen && game.sandbox?.result && !game.sandbox.defeatReason && <SandboxResultDialog game={game} />}
       {!settingsOpen && game.sandbox?.defeatReason && <SandboxDefeatDialog game={game} onRestart={restartSandbox} onMainMenu={toMainMenu} />}
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} onMainMenu={toMainMenu} />}

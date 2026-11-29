@@ -509,7 +509,7 @@ function Actions({ game, f, d, onOpenIncident }: { game: GameState; f: CaseFile;
     <div className="career" data-testid="case-actions">
       <p className="hint">Следственные действия добывают новые улики. Закрытые записи Домов и обыски требуют разрешения: ордер выдаёт суд, допуск — Дом. Запрос стоит пошлину и рассматривается до часа; отказ возможен.</p>
       <div className="card-grid">
-        {d.actions.map((a) => <ActionCard key={a.id} game={game} f={f} d={d} id={a.id} onOpenIncident={onOpenIncident} />)}
+        {d.actions.filter((a) => !a.sandboxOnly || game.mode === 'sandbox').map((a) => <ActionCard key={a.id} game={game} f={f} d={d} id={a.id} onOpenIncident={onOpenIncident} />)}
       </div>
     </div>
   );
@@ -533,7 +533,9 @@ function ActionCard({ game, f, d, id, onOpenIncident }: { game: GameState; f: Ca
   return (
     <article className={`sq-card action-card${done ? ' done' : ''}`} data-testid={`action-${a.id}`}>
       <header><b>{a.label}</b><span className="tag">{KIND_WORD[a.kind]} · {a.minutes} мин</span></header>
-      {a.hint && <small className="muted">{a.hint}</small>}
+      {a.hint && <small className="muted">{sandboxField && d.id === 'c1' && a.id === 'a_search'
+        ? 'Если отряд найдёт Кера, его можно будет допросить лично. Посредник сможет передать только запись.'
+        : a.hint}</small>}
       {(a.requires ?? []).length > 0 && (
         <small>Нужно: {(a.requires ?? []).map((r) => (
           <span key={r} className={refFound(game, f.id, r) ? 'good' : 'why'}> {refFound(game, f.id, r) ? '✓' : '✗'} «{refTitle(game, f.id, r)}»</span>
@@ -775,7 +777,9 @@ function Conclusion({ game, f, d, onContinue }: { game: GameState; f: CaseFile; 
                 <button className={`btn${c.kind === 'charge' ? ' primary' : ''}`} disabled={!!why} onClick={() => setConfirm(c.id)} data-testid={`decide-${c.id}`}>
                   {c.label}{!game.sandbox && c.money ? ` · ${c.money > 0 ? '+' : ''}${formatRe(c.money * 100)} РЕ` : ''}
                 </button>
-                <small className={why ? 'why' : 'muted'}><span className="tag">{KIND_TAG[c.kind]}</span> {why ?? c.hint}</small>
+                <small className={why ? 'why' : 'muted'}><span className="tag">{KIND_TAG[c.kind]}</span> {why ?? (game.sandbox && d.id === 'c1' && c.id === 'discipline'
+                  ? 'Норис Сал предлагает оформить исчезновение как сбой учёта. Дело будет закрыто без обвинения.'
+                  : c.hint)}</small>
               </div>
             );
           })}

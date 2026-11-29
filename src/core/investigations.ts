@@ -30,7 +30,7 @@ export interface PersonDef {
 }
 export interface ActionDef {
   id: string; label: string; kind: 'field' | 'desk' | 'lab'; minutes: number; permit?: 'judicial' | 'interagency'; houseId?: string;
-  requires?: string[]; reveals: string[]; weak?: string; hint?: string; flagIfBy?: { shift: number; flag: string };
+  sandboxOnly?: boolean; requires?: string[]; reveals: string[]; weak?: string; hint?: string; flagIfBy?: { shift: number; flag: string };
 }
 export interface EdgeDef { a: string; b: string; question: string; insight: string }
 export interface Effect {
@@ -235,7 +235,7 @@ export function actionBlocker(s: GameState, caseId: string, actionId: string, st
   const f = caseFile(s, caseId)!;
   const d = caseDef(caseId)!;
   const a = actionDef(d, actionId);
-  if (!a) return 'Нет такого действия.';
+  if (!a || (a.sandboxOnly && s.mode !== 'sandbox')) return 'Нет такого действия.';
   if (f.actionsDone.includes(a.id)) return 'Уже выполнено.';
   if (a.reveals.every((id) => found(f, id))) return 'Эти сведения уже есть в деле.';
   if (taskOn(f, a.id)) return 'Уже выполняется.';
@@ -256,13 +256,13 @@ export function startAction(s: GameState, caseId: string, actionId: string, staf
 }
 
 /** Завершение полевого действия после реального выезда в песочнице; использует общие улики и флаги дела. */
-export function completeFieldAction(s: GameState, caseId: string, actionId: string, log: Log, questionable = false) {
+export function completeFieldAction(s: GameState, caseId: string, actionId: string, log: Log, { questionable, fallback }: { questionable: boolean; fallback: boolean }) {
   const f = caseFile(s, caseId)!;
   const d = caseDef(caseId)!;
   const a = actionDef(d, actionId)!;
   if (!f.actionsDone.includes(a.id)) f.actionsDone.push(a.id);
   reveal(s, f, d, a.reveals, log, questionable ? { questionable: true, note: 'Получено по альтернативному каналу или с неполной цепочкой хранения.' } : {});
-  if (a.flagIfBy && s.shift <= a.flagIfBy.shift) setFlag(s, a.flagIfBy.flag);
+  if (a.flagIfBy && !fallback && s.shift <= a.flagIfBy.shift) setFlag(s, a.flagIfBy.flag);
   log('case_action', `Дело №${d.number}: ${a.label.toLowerCase()} — выполнено после выезда.`);
 }
 

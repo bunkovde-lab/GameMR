@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { caseDef } from '../../core/investigations';
-import { SANDBOX_RULES } from '../../core/sandbox';
+import { nextSandboxDistrict, SANDBOX_RULES } from '../../core/sandbox';
 import { formatRe } from '../../core/selectors';
 import type { GameState } from '../../core/types';
 import { dispatch } from '../../store';
@@ -8,28 +8,28 @@ import { Icon } from '../Icon';
 
 /** Статус сценария, покупка слота, статистика и прогрессия — без кампанских целей. */
 export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase: () => void }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'status' | 'stats' | 'records'>('status');
   const sb = game.sandbox!;
-  const active = caseDef(sb.activeCaseId);
+  const active = sb.rewardedCases.includes(sb.activeCaseId) ? undefined : caseDef(sb.activeCaseId);
   const cost = SANDBOX_RULES.squadSlotCostRe * 100;
   const reason = game.squads.length >= SANDBOX_RULES.maxSquads ? `Максимум ${SANDBOX_RULES.maxSquads} отряда`
-    : game.squads.length >= sb.unlockedDistricts.length ? 'Сначала откройте следующий район расследованием'
+    : game.squads.length >= sb.unlockedDistricts.length ? 'Сначала откройте следующий район'
       : game.economy.balance < cost ? `Нужно ${SANDBOX_RULES.squadSlotCostRe} РЕ` : null;
 
   const stats = sb.stats;
   const records = sb.records ?? [];
   const prog = sb.progression;
-  const nextDistrict = prog?.nextDistrict;
-  const reNeed = 15;
-  const orderNeed = 50;
+  const nextDistrict = nextSandboxDistrict(sb);
+  const reNeed = SANDBOX_RULES.districtUnlockRewardRe;
+  const orderNeed = SANDBOX_RULES.districtUnlockMinOrder;
   const rePct = Math.min(100, Math.round(((prog?.reProgress ?? 0) / reNeed) * 100));
-  const orderPct = Math.min(100, Math.round(((prog?.orderProgress ?? 0) / orderNeed) * 100));
+  const orderPct = Math.min(100, Math.round((sb.order / orderNeed) * 100));
 
   return (
     <div className={`goals-dock sandbox-dock${open ? ' open' : ''}`} data-testid="sandbox-dock">
       <button className="btn goals-toggle" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="sandbox-dock-toggle">
-        <Icon name="shield" /><span className="label">Песочница</span><span className="chev">{open ? '−' : '+'}</span>
+        <Icon name="shield" /><span className="label">{active ? `Дело №${active.number}` : 'Песочница'}</span><span className="chev">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <section className="panel goals-panel" aria-label="Состояние песочницы">
@@ -44,9 +44,12 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
 
             {tab === 'status' && (
               <>
-                <h3 className="section-title">Активное дело</h3>
-                <p className="sandbox-active-case"><b>№{active?.number} «{active?.title}»</b><small>{sb.unlockedDistricts.length} района открыто · {sb.controlledDistricts.length} под контролем</small></p>
-                <button className="btn wide" onClick={onOpenCase} data-testid="sandbox-open-case"><Icon name="folder" /> Перейти к расследованию</button>
+                <h3 className="section-title">{active ? 'Активное дело' : 'Сюжетный эпизод завершён'}</h3>
+                <p className="sandbox-active-case">
+                  {active && <b>№{active.number} «{active.title}»</b>}
+                  <small>Открыто районов: {sb.unlockedDistricts.length} / {game.districts.length}</small>
+                </p>
+                {active && <button className="btn wide" onClick={onOpenCase} data-testid="sandbox-open-case"><Icon name="folder" /> Перейти к расследованию</button>}
                 <dl className="kv sandbox-vitals">
                   <dt>Порядок</dt><dd data-testid="sandbox-order">{sb.order}%</dd>
                   <dt>Легитимность</dt><dd>{sb.legitimacy}%</dd>
@@ -76,7 +79,7 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
                     <div className="progress-row">
                       <span className="progress-label">Порядок</span>
                       <div className="progress-bar"><div className="progress-fill order" style={{ width: `${orderPct}%` }} /></div>
-                      <span className="progress-value">{prog?.orderProgress ?? 0}% / {orderNeed}%</span>
+                      <span className="progress-value">{sb.order}% / {orderNeed}%</span>
                     </div>
                     <p className="hint">Следующий: {game.districts.find((d) => d.id === nextDistrict)?.name ?? nextDistrict}</p>
                   </section>
@@ -88,9 +91,8 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
               <section className="sandbox-stats" data-testid="sandbox-stats">
                 <h3 className="section-title">Статистика сессии</h3>
                 <dl className="kv compact">
-                  <dt>Смен прожито</dt><dd>{stats.shiftsSurvived}</dd>
                   <dt>Минут в игре</dt><dd>{stats.minutesPlayed}</dd>
-                  <dt>Районов открыто</dt><dd>{stats.districtsOpened}</dd>
+                  <dt>Районов открыто</dt><dd>{sb.unlockedDistricts.length}</dd>
                   <dt>Дел завершено</dt><dd>{stats.casesCompleted}</dd>
                   <dt>Дел провалено</dt><dd>{stats.casesFailed}</dd>
                 </dl>

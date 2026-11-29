@@ -178,7 +178,10 @@ export function resolveOperation(s: GameState, sq: Squad, inc: Incident): Operat
   const goal = outcome === 'success' ? 'done' : outcome === 'partial' ? 'partial' : 'failed';
   const civil = civilScore > 0 ? 'done' : civilScore === 0 ? 'partial' : 'failed';
   const evidenceScore = op.evidence + (tacticById(op.tactic).evidence === 'сохраняются' ? 0 : -1);
-  const evidence = evidenceScore > 0 ? 'done' : evidenceScore === 0 ? 'partial' : 'failed';
+  // У выезда без развилок выбранная тактика — единственное решение о сохранности улик.
+  const securedScene = inc.sandbox && !inc.sandbox.actionId && stagesFor(inc).length === 0
+    && evidenceScore === 0 && outcome === 'success';
+  const evidence = evidenceScore > 0 || securedScene ? 'done' : evidenceScore === 0 ? 'partial' : 'failed';
   inc.state = outcome === 'success' ? 'resolved_success' : outcome === 'partial' ? 'resolved_partial' : 'failed';
   // Случайные городские последствия кампании не подмешиваются в события активного дела песочницы.
   const findings = s.mode === 'sandbox' ? [] : applyEventOutcome(s, inc, outcome);

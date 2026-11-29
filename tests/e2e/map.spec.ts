@@ -211,8 +211,16 @@ test('MAP-017/019/020: dispatch shows route and ETA, pause freezes it, squad arr
   await expect(page.getByTestId('card-eta')).toHaveText(eta!);
   await page.getByTestId('toggle-pause').click();
 
+  const decision = page.getByTestId('decision-dialog');
+  // «Вектор» уже ведёт операцию. Закрываем его развилки, а первый приказ «Аксона» ждёт на месте.
+  await page.removeLocatorHandler(decision);
+  const otherDecision = decision.filter({ hasNotText: '«Аксон»' });
+  await page.addLocatorHandler(otherDecision, async () => {
+    await otherDecision.locator('[data-testid^="option-"]').first().click();
+  }, { noWaitAfter: true });
   await page.getByRole('button', { name: '×4' }).click();
-  await expect(page.getByTestId('card-state')).toContainText('на месте', { timeout: 15_000 });
+  await expect(decision.filter({ hasText: '«Аксон»' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('card-state')).toContainText('на месте');
   await expect(page.getByTestId('route-active')).toHaveCount(0);
   await page.screenshot({ path: `test-results/screens/w3-arrived-${info.project.name}.png` });
 });

@@ -9,7 +9,7 @@ import type { Build, FacilityId, GameState } from './types';
  */
 
 export interface LevelDef {
-  level: number; upkeep: number; cost?: number; shifts?: number; gives: string;
+  sandboxOnly?: boolean; level: number; upkeep: number; cost?: number; shifts?: number; gives: string;
   effect?: Partial<Record<'earlyWarning' | 'researchCells' | 'beds' | 'capsules' | 'candidates' | 'repairs' | 'buildSlots' | 'courseShiftsCut', number>>;
 }
 export interface FacilityDef { id: FacilityId; label: string; levels: LevelDef[]; lockedNote?: string }
@@ -29,7 +29,7 @@ export const levelDef = (s: GameState, id: FacilityId): LevelDef => {
   return def.levels.find((l) => l.level === s.facilities[id]) ?? def.levels[0]!;
 };
 export const nextLevelDef = (s: GameState, id: FacilityId): LevelDef | undefined =>
-  facilityDef(id).levels.find((l) => l.level === s.facilities[id] + 1);
+  facilityDef(id).levels.find((l) => l.level === s.facilities[id] + 1 && (!l.sandboxOnly || s.sandbox));
 
 /** Значение мощности: из текущего уровня, а если там не задано — из ближайшего ниже. */
 function cap(s: GameState, id: FacilityId, key: keyof NonNullable<LevelDef['effect']>, fallback = 0): number {

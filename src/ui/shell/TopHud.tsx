@@ -1,5 +1,6 @@
 import { aliveStaff, citySafety, cityTrust, clockLabel, formatRe } from '../../core/selectors';
 import type { GameState, Speed } from '../../core/types';
+import { nextSettlementAt } from '../../core/sandboxCity';
 import { dispatch } from '../../store';
 import { NavIcon } from './NavIcon';
 import { Icon } from '../Icon';
@@ -31,7 +32,7 @@ export function TopHud({ game, onOpenSettings }: { game: GameState; onOpenSettin
       </div>
       <div className="clock" data-testid="clock">
         <b>{clockLabel(game)}</b>
-        <small>{game.sandbox ? `Песочница · ${game.minute} мин` : `Смена ${String(game.shift).padStart(2, '0')}`}{game.paused && active ? ' · пауза' : ''}</small>
+        <small>{game.sandbox ? `Дежурство ${game.shift} · расчёт через ${nextSettlementAt(game) - game.minute} мин` : `Смена ${String(game.shift).padStart(2, '0')}`}{game.paused && active ? ' · пауза' : ''}</small>
       </div>
       <div className="speed" role="group" aria-label="Скорость времени">
         <button
@@ -54,6 +55,12 @@ export function TopHud({ game, onOpenSettings }: { game: GameState; onOpenSettin
             ×{sp}
           </button>
         ))}
+        {game.sandbox && (
+          <button className="btn sandbox-wait" disabled={!!game.sandbox.defeatReason} onClick={() => dispatch({ type: 'WAIT_SANDBOX' })}
+            title="До решения, результата работы или ближайших двух игровых часов" data-testid="sandbox-wait">
+            До события
+          </button>
+        )}
       </div>
       <div className="hud-spacer" />
       <dl className="stats" aria-label="Показатели дирекции">

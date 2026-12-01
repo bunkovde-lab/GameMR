@@ -168,7 +168,7 @@ describe('Sandbox duty UI', () => {
     expect(screen.getByTestId('duty-brief').textContent).toContain('Задача отряда');
     expect(screen.getByTestId('duty-brief').textContent).toContain('Соразмерно');
     expect(screen.getByTestId('duty-brief').textContent).toContain('Передать наряду');
-    expect(screen.getByTestId('duty-brief').textContent).toContain('немедленного поражения нет');
+    expect(screen.getByTestId('duty-brief').textContent).toContain('активность угроз вырастет');
     expect(screen.queryByTestId('card-case-link')).toBeNull();
     expect(screen.getByTestId(`duty-badge-${duty.id}`).textContent).toBe('Д');
 

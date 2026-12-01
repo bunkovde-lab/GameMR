@@ -134,7 +134,7 @@ describe('ART-016 Дирекция', () => {
     const fac = JSON.parse(readFileSync('content/facilities_v1.json', 'utf8'));
     const res = JSON.parse(readFileSync('content/research_v1.json', 'utf8'));
     const facIds = (fac.facilities ?? fac).map((x: { id: string }) => x.id);
-    const resIds = (res.projects ?? res.research ?? res).map((x: { id: string }) => x.id);
+    const resIds = (res.projects ?? res.research ?? res).filter((x: { sandboxOnly?: boolean }) => !x.sandboxOnly).map((x: { id: string }) => x.id);
     for (const id of facIds) expect(existsSync(`assets/facilities/facility_${id}.png`), id).toBe(true);
     for (const id of resIds) expect(existsSync(`assets/research/research_${id}.png`), id).toBe(true);
   });

@@ -11,6 +11,7 @@ import { Icon } from '../Icon';
 import { artUrl } from '../art';
 import { ProjectsTab } from './ProjectsTab';
 import { AuthorityTab, PoliticsTab } from './PoliticsTabs';
+import { sandboxDistricts, sandboxFunding, nextSettlementAt, patrolDistricts } from '../../core/sandboxCity';
 import { politicsSummary } from '../../core/politics';
 
 type Tab = 'overview' | 'finance' | 'infra' | 'projects' | 'authority' | 'politics';
@@ -84,15 +85,27 @@ export function DirectorateOverview({ game, testId = 'dir-overview' }: { game: G
   const f = financeSummary(game);
   const problems = directorateProblems(game);
   const pol = politicsSummary(game);
-  const nextSubsidy = SUBSIDY.shifts.find((x) => x >= game.shift);
+  const nextSubsidy = game.sandbox ? undefined : SUBSIDY.shifts.find((x) => x >= game.shift);
   return (
     <div className="career" data-testid={testId}>
       <dl className="chips">
         <div><dt>Касса</dt><dd>{formatRe(f.balance)} РЕ</dd></div>
         <div><dt>Свободно</dt><dd className={f.free < 0 ? 'neg' : undefined} data-testid="overview-free">{formatRe(f.free)} РЕ</dd></div>
-        <div><dt>Безопасность города</dt><dd>{citySafety(game)}%</dd></div>
+        <div><dt>{game.sandbox ? 'Открытые районы' : 'Безопасность города'}</dt><dd>{game.sandbox ? sandboxDistricts(game).length : `${citySafety(game)}%`}</dd></div>
         <div><dt>Стройка</dt><dd>{game.construction.length ? `${game.construction.length} раб.` : 'нет'}</dd></div>
       </dl>
+      {game.sandbox && (
+        <>
+          <p data-testid="sandbox-funding">Ближайший расчёт через {nextSettlementAt(game) - game.minute} мин. Прогноз финансирования {formatRe(sandboxFunding(game))} РЕ.</p>
+          <div className="table-scroll">
+            <table className="staff-table">
+              <thead><tr><th>Район</th><th>Безопасность</th><th>Доверие</th><th>Угрозы</th><th>Патруль</th></tr></thead>
+              <tbody>{sandboxDistricts(game).map((d) => <tr key={d.id}><td>{d.name}</td><td>{d.safety}%</td>
+                <td>{d.civilianTrust}%</td><td>{d.threat}/100</td><td>{patrolDistricts(game).includes(d.id) ? 'Назначен' : 'Свободный режим'}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </>
+      )}
       <h4 className="section-title">Проблемы</h4>
       {problems.length === 0 ? <p className="muted">Критических проблем нет.</p> : (
         <ul className="plain-list problems" data-testid="problems">
@@ -127,7 +140,7 @@ function Finance({ game }: { game: GameState }) {
             <dt>Обязательства ближайшей смены</dt><dd>−{formatRe(f.obligations)} РЕ</dd>
             <dt><b>Распределяемый фонд</b></dt><dd data-testid="fin-free" className={f.free < 0 ? 'neg' : undefined}>{formatRe(f.free)} РЕ</dd>
           </dl>
-          <p className="hint">Обязательные расходы нельзя «сдвинуть ползунком»: они списываются в конце смены. Не хватит денег — возникнет долг.</p>
+          <p className="hint">{game.sandbox ? 'Открытые стабильные районы повышают финансирование. Резерв поддерживает минимальные выезды, когда касса почти пуста.' : 'Обязательные расходы списываются в конце смены. Если средств не хватит, возникнет долг.'}</p>
         </section>
         <section className="sq-card">
           <header><b>Защищённые обязательства</b></header>

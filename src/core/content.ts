@@ -97,7 +97,7 @@ export function dutyProfileFor(inc: Incident): DutyOperationalProfile | null {
   if (!profile) return null;
   return {
     incidentClass: 'routine',
-    difficulty: profile.difficulty + (inc.duty.urgent ? 1 : 0),
+    difficulty: profile.difficulty + (inc.duty.followUp ? 4 : inc.duty.urgent ? 2 : 0),
     requirements: [...profile.requirements],
     requiredRoles: [],
     intel: profile.intel,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { caseDef } from '../../core/investigations';
-import { nextSandboxDistrict, SANDBOX_RULES } from '../../core/sandbox';
+import { nextSandboxDistrict, sandboxSquadBlocker, SANDBOX_RULES } from '../../core/sandbox';
+import { nextSettlementAt, patrolDistricts, patrolSlots, stabilizedDistricts } from '../../core/sandboxCity';
 import { formatRe } from '../../core/selectors';
 import type { GameState } from '../../core/types';
 import { dispatch } from '../../store';
@@ -13,9 +14,7 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
   const sb = game.sandbox!;
   const active = sb.rewardedCases.includes(sb.activeCaseId) ? undefined : caseDef(sb.activeCaseId);
   const cost = SANDBOX_RULES.squadSlotCostRe * 100;
-  const reason = game.squads.length >= SANDBOX_RULES.maxSquads ? `Максимум ${SANDBOX_RULES.maxSquads} отряда`
-    : game.squads.length >= sb.unlockedDistricts.length ? 'Сначала откройте следующий район'
-      : game.economy.balance < cost ? `Нужно ${SANDBOX_RULES.squadSlotCostRe} РЕ` : null;
+  const reason = sandboxSquadBlocker(game);
 
   const stats = sb.stats;
   const records = sb.records ?? [];
@@ -29,7 +28,7 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
   return (
     <div className={`goals-dock sandbox-dock${open ? ' open' : ''}`} data-testid="sandbox-dock">
       <button className="btn goals-toggle" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="sandbox-dock-toggle">
-        <Icon name="shield" /><span className="label">{active ? `Дело №${active.number}` : 'Песочница'}</span><span className="chev">{open ? '−' : '+'}</span>
+        <Icon name="shield" /><span className="label">Город{active ? ` · №${active.number}` : ''}</span><span className="chev">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <section className="panel goals-panel" aria-label="Состояние песочницы">
@@ -51,26 +50,24 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
                 </p>
                 {active && <button className="btn wide" onClick={onOpenCase} data-testid="sandbox-open-case"><Icon name="folder" /> Перейти к расследованию</button>}
                 <dl className="kv sandbox-vitals">
-                  <dt>Порядок</dt><dd data-testid="sandbox-order">{sb.order}%</dd>
-                  <dt>Легитимность</dt><dd>{sb.legitimacy}%</dd>
-                  <dt>Боеспособность</dt><dd>{sb.readiness}%</dd>
+                  <dt>Стабильные районы</dt><dd>{stabilizedDistricts(game).length} / {sb.unlockedDistricts.length}</dd>
+                  <dt>Местные патрули</dt><dd>{patrolDistricts(game).length} / {patrolSlots(game)}</dd>
+                  <dt>Расчёт штаба</dt><dd>через {nextSettlementAt(game) - game.minute} мин</dd>
                   <dt>Отряды</dt><dd>{game.squads.length} / {SANDBOX_RULES.maxSquads}</dd>
                 </dl>
                 <section className="sandbox-duty-status" data-testid="sandbox-duty-status">
                   <h3 className="section-title">Дежурный фон</h3>
-                  <p className="hint">Обычные вызовы: {game.incidents.filter((i) => i.duty && ['new', 'acknowledged', 'escalated', 'en_route', 'on_scene'].includes(i.state)).length} / 2. {sb.duty.nextAt === null ? 'Начнутся после первого выезда по делу.' : 'Не связаны с расследованием; можно передать наряду.'}</p>
+                  <p className="hint">Текущие вызовы: {game.incidents.filter((i) => i.duty && ['new', 'acknowledged', 'escalated', 'en_route', 'on_scene'].includes(i.state)).length} / 2. {sb.duty.nextAt === null ? 'Поступят после первого выезда или к началу второго дежурства.' : 'Не связаны с расследованием; можно передать наряду.'}</p>
                 </section>
                 <h3 className="section-title">Дополнительный отряд</h3>
-                <p className="hint">Ускоряет выезды и даёт резерв, но не заменяет улики, связи и заключение.</p>
                 <button className="btn primary wide" disabled={!!reason || !!sb.defeatReason} onClick={() => dispatch({ type: 'BUY_SANDBOX_SQUAD' })} data-testid="buy-sandbox-squad">
-                  <Icon name="users" /> Купить слот · {formatRe(cost)} РЕ
+                  <Icon name="users" /> Сформировать · {formatRe(cost)} РЕ
                 </button>
                 {reason && <small className="why" data-testid="buy-squad-reason">{reason}</small>}
 
                 {nextDistrict && (
                   <section className="sandbox-progression" data-testid="sandbox-progression">
-                    <h3 className="section-title">Прогрессия: следующий район</h3>
-                    <p className="hint">Альтернатива расследованию — открыть район через достижения.</p>
+                    <h3 className="section-title">Следующий район</h3>
                     <div className="progress-row">
                       <span className="progress-label">РЕ заработано</span>
                       <div className="progress-bar"><div className="progress-fill" style={{ width: `${rePct}%` }} /></div>

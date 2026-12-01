@@ -1333,3 +1333,9 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 .sandbox-dock .goals-toggle .label { display: inline; }
 .sandbox-dock .goals-toggle { width: auto; }
 .sandbox-dock .ok { color: var(--green); }
+
+.sandbox-patrol { margin-block: 12px; }
+.sandbox-wait { white-space: nowrap; }
+@media (max-width: 950px) {
+  .sandbox-wait { padding-inline: 5px; font-size: 11px; }
+}

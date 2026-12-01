@@ -1,3 +1,4 @@
+import { hasEffect } from './career';
 import casesFile from '../../content/cases_v1.json';
 import { INCIDENT_TEMPLATES, toCents } from './content';
 import { hasFlag, setFlag } from './flags';
@@ -80,7 +81,7 @@ const roll = (s: GameState) => {
   return v;
 };
 /** Абсолютная игровая минута: задачи переживают конец смены. */
-export const absMinute = (s: GameState) => (s.shift - 1) * CASE_RULES.shiftMinutes + s.minute;
+export const absMinute = (s: GameState) => s.mode === 'sandbox' ? s.minute : (s.shift - 1) * CASE_RULES.shiftMinutes + s.minute;
 export const initialInvestigations = (): GameState['investigations'] => ({ cases: [] });
 
 type Log = (type: string, text: string, ids?: string[]) => void;
@@ -252,7 +253,7 @@ export function startAction(s: GameState, caseId: string, actionId: string, staf
   const a = actionDef(caseDef(caseId)!, actionId)!;
   const permit = s.politics.permits.find((p) => p.caseId === caseId && p.actionId === actionId && p.status === 'granted');
   if (permit) permit.status = 'used';
-  f.tasks.push({ kind: 'action', target: a.id, staffId, doneAt: absMinute(s) + a.minutes });
+  f.tasks.push({ kind: 'action', target: a.id, staffId, doneAt: absMinute(s) + deskDuration(s, a.minutes, staffId) });
 }
 
 /** Завершение полевого действия после реального выезда в песочнице; использует общие улики и флаги дела. */
@@ -262,15 +263,21 @@ export function completeFieldAction(s: GameState, caseId: string, actionId: stri
   const a = actionDef(d, actionId)!;
   if (!f.actionsDone.includes(a.id)) f.actionsDone.push(a.id);
   reveal(s, f, d, a.reveals, log, questionable ? { questionable: true, note: 'Получено по альтернативному каналу или с неполной цепочкой хранения.' } : {});
-  if (a.flagIfBy && !fallback && s.shift <= a.flagIfBy.shift) setFlag(s, a.flagIfBy.flag);
+  if (a.flagIfBy && !fallback && (s.mode === 'sandbox' || s.shift <= a.flagIfBy.shift)) setFlag(s, a.flagIfBy.flag);
   log('case_action', `Дело №${d.number}: ${a.label.toLowerCase()} — выполнено после выезда.`);
 }
 
 // ---------- Анализ ----------
 
-export function analysisMinutes(s: GameState, def: EvidenceDef): number {
+function deskDuration(s: GameState, minutes: number, staffId?: string) {
+  const worker = staffId ? s.staff.find((p) => p.id === staffId) : undefined;
+  return Math.round(s.sandbox && hasEffect(worker, 'desk_speed') ? minutes * 0.8 : minutes);
+}
+
+export function analysisMinutes(s: GameState, def: EvidenceDef, staffId?: string): number {
   const A = CASE_RULES.analysis[def.analysis];
-  return Math.round(A.minutes / (1 + A.speedPerLabLevel * ((s.facilities.lab ?? 1) - 1)));
+  const speed = 1 + A.speedPerLabLevel * ((s.facilities.lab ?? 1) - 1) + (s.sandbox && s.facilities.archive >= 2 ? 0.25 : 0);
+  return deskDuration(s, A.minutes / speed, staffId);
 }
 
 export function analysisBlocker(s: GameState, caseId: string, evidenceId: string, staffId?: string): string | null {
@@ -289,7 +296,7 @@ export function startAnalysis(s: GameState, caseId: string, evidenceId: string, 
   const f = caseFile(s, caseId)!;
   const def = evidenceDef(caseDef(caseId)!, evidenceId)!;
   s.resources.reagents -= CASE_RULES.analysis[def.analysis].reagents;
-  const t: CaseTask = { kind: 'analyze', target: evidenceId, staffId, doneAt: absMinute(s) + analysisMinutes(s, def) };
+  const t: CaseTask = { kind: 'analyze', target: evidenceId, staffId, doneAt: absMinute(s) + analysisMinutes(s, def, staffId) };
   f.tasks.push(t);
   return t;
 }
@@ -337,7 +344,7 @@ export function interrogationBlocker(s: GameState, caseId: string, personId: str
 
 export function startInterrogation(s: GameState, caseId: string, personId: string, lineId: string, staffId: string): CaseTask {
   const f = caseFile(s, caseId)!;
-  const t: CaseTask = { kind: 'interrogate', target: personId, lineId, staffId, doneAt: absMinute(s) + CASE_RULES.interrogation.minutes };
+  const t: CaseTask = { kind: 'interrogate', target: personId, lineId, staffId, doneAt: absMinute(s) + deskDuration(s, CASE_RULES.interrogation.minutes, staffId) };
   f.tasks.push(t);
   return t;
 }
@@ -390,7 +397,12 @@ function completeTask(s: GameState, f: CaseFile, t: CaseTask, log: Log) {
 export function advanceInvestigations(s: GameState, log: Log, all = false) {
   const now = absMinute(s);
   for (const f of s.investigations.cases) {
-    for (const t of [...f.tasks].sort((a, b) => a.doneAt - b.doneAt)) if (all || t.doneAt <= now) completeTask(s, f, t, log);
+    for (const t of [...f.tasks].sort((a, b) => a.doneAt - b.doneAt)) if (all || t.doneAt <= now) {
+      const worker = s.staff.find((p) => p.id === t.staffId);
+      completeTask(s, f, t, log);
+      if (s.mode === 'sandbox' && worker && worker.health !== 'dead' && (t.kind !== 'analyze' || found(f, t.target)?.checks === 1))
+        worker.xp += 2;
+    }
   }
 }
 

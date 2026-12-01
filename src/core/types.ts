@@ -2,7 +2,7 @@
  * Доменная модель W2 — подмножество ТЗ §5.2, необходимое для одной смены.
  * Деньги хранятся целым числом в сотых долях РЕ (cents), чтобы избежать ошибок округления.
  */
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 import type { Route } from './map/graph';
 
@@ -67,7 +67,7 @@ export interface SquadOperation {
   riskDelta: number;
   civil: number;
   evidence: number;
-  decisions: { stage: string; label: string; result: string }[];
+  decisions: { optionId?: string; stage: string; label: string; result: string }[];
 }
 
 /** ТЗ §12: отчёт после операции — необратимый снимок, записи о людях идут через журнал. */
@@ -83,7 +83,7 @@ export interface OperationReport {
   memberIds: string[];
   tactic: TacticId;
   outcome: Outcome;
-  decisions: { stage: string; label: string; result: string }[];
+  decisions: { optionId?: string; stage: string; label: string; result: string }[];
   tasks: { label: string; result: 'done' | 'partial' | 'failed' }[];
   casualties: { staffId: string; name: string; before: HealthState; after: HealthState }[];
   xp: number;
@@ -222,6 +222,7 @@ export interface DutyIncidentLink {
   kind: DutyKind;
   urgent: boolean;
   rewardRe: number;
+  followUp?: boolean;
 }
 
 export interface SandboxDutyState {
@@ -289,6 +290,14 @@ export interface SandboxProgression {
   nextDistrict: DistrictId | null;
 }
 
+export interface SandboxCityState {
+  patrolDistricts: DistrictId[];
+  settlementAt: number;
+  lastCalls: Partial<Record<DistrictId, string>>;
+  production: string[];
+  leads: Partial<Record<DistrictId, { sourceId: string; until: number }>>;
+}
+
 export interface SandboxState {
   unlockedDistricts: DistrictId[];
   controlledDistricts: DistrictId[];
@@ -303,6 +312,7 @@ export interface SandboxState {
   /** Сотрудник → игровая минута автоматического возвращения после тяжёлого ранения. */
   recovery: Record<string, number>;
   duty: SandboxDutyState;
+  city?: SandboxCityState;
   result: SandboxResult | null;
   defeatReason: string | null;
   sliceComplete: boolean;
@@ -622,6 +632,10 @@ export type Command =
   | { type: 'REQUEST_CASE_PERMIT'; caseId: string; actionId: string }
   | { type: 'REQUEST_EXPERTISE'; caseId: string }
   | { type: 'CONCLUDE_CASE'; caseId: string; conclusionId: string; hypothesisId?: string }
+  | { type: 'OPEN_DISTRICT_FOLLOW_UP'; districtId: DistrictId }
+  | { type: 'SET_SANDBOX_PRODUCTION'; projectId: string; enabled: boolean }
+  | { type: 'SET_DISTRICT_PATROL'; districtId: DistrictId; enabled: boolean }
+  | { type: 'WAIT_SANDBOX' }
   | { type: 'BUY_SANDBOX_SQUAD' }
   | { type: 'DELEGATE_DUTY_INCIDENT'; incidentId: string }
   | { type: 'IGNORE_DUTY_INCIDENT'; incidentId: string }

@@ -14,7 +14,7 @@ import type { GameState, Project, ProjectStatus, ResearchProtocol, Staff, StaffR
 export type BranchId = 'biology' | 'military' | 'counterintel' | 'analytics';
 export interface ProjectDef {
   id: string; label: string; branch: BranchId; stages: number; costPerStage: number; reagentsPerStage: number;
-  roles: StaffRole[]; requires: string[]; labLevel: number; result: string;
+  sandboxOnly?: boolean; roles: StaffRole[]; requires: string[]; labLevel: number; result: string;
   effect?: { reagentSupply?: number; unlockOrgan?: string; forecastNarrow?: number };
   fabricate?: { typeId: string; cost: number; reagents: number; units: number };
 }
@@ -56,6 +56,7 @@ export function experimentalFail(s: GameState, researcher: Staff | undefined): n
 export type ProjectView = { status: 'locked' | 'available' | ProjectStatus; reason: string | null };
 export function projectView(s: GameState, id: string): ProjectView {
   const d = projectDef(id)!;
+  if (d.sandboxOnly && !s.sandbox) return { status: 'locked', reason: 'Проект песочницы.' };
   const st = stored(s, id);
   if (st && st.status !== 'failed') return { status: st.status, reason: null };
   const missing = d.requires.filter((r) => !isDone(s, r)).map((r) => `«${projectDef(r)?.label}»`);

@@ -31,10 +31,11 @@ import { districtById, edgeById, spawnPosition } from './map/mapConfig';
 import { nextInt } from './rng';
 import { isAway, leaveSquad, returnHome } from './squadHome';
 import {
-  acknowledgeSandboxResult, advanceSandboxMinute, buySandboxSquad, concludeSandboxCase, delegateDutyIncident,
-  expireDutyIncident, expireSandboxIncident, ignoreDutyIncident, resolveSandboxOperation, startSandboxFieldAction,
+  acknowledgeSandboxResult, advanceSandboxMinute, buySandboxSquad, checkSandboxDefeat, concludeSandboxCase, delegateDutyIncident,
+  expireDutyIncident, expireSandboxIncident, ignoreDutyIncident, openDistrictFollowUp, resolveSandboxOperation, startSandboxFieldAction,
 } from './sandbox';
 import { DEPLOYED, aliveStaff, citySafety, isOpen } from './selectors';
+import { advanceDistricts, cityState, nextSettlementAt, SANDBOX_CYCLE_MINUTES, SANDBOX_WAIT_MINUTES, sandboxFunding, setDistrictPatrol } from './sandboxCity';
 import type { Command, CommandResult, GameState, Incident, Squad, Transaction, TransactionKind } from './types';
 
 /**
@@ -99,6 +100,38 @@ export function reduce(state: GameState, command: Command): CommandResult {
       return { ok: true, state: s };
     }
 
+    case 'OPEN_DISTRICT_FOLLOW_UP': {
+      const why = openDistrictFollowUp(s, command.districtId);
+      return why ? reject(why) : { ok: true, state: s };
+    }
+    case 'SET_SANDBOX_PRODUCTION': {
+      const project = projectDef(command.projectId);
+      if (!s.sandbox || !project?.fabricate || !s.research.some((p) => p.id === project.id && p.status === 'completed'))
+        return reject('Сначала завершите исследование с выпуском снаряжения.');
+      const city = cityState(s);
+      city.production = city.production.filter((id) => id !== project.id);
+      if (command.enabled) city.production.push(project.id);
+      return { ok: true, state: s };
+    }
+    case 'SET_DISTRICT_PATROL': {
+      const why = setDistrictPatrol(s, command.districtId, command.enabled);
+      return why ? reject(why) : { ok: true, state: s };
+    }
+    case 'WAIT_SANDBOX': {
+      if (!s.sandbox || s.sandbox.defeatReason || s.phase !== 'ACTIVE') return reject('Ожидание доступно во время дежурства.');
+      if (s.sandbox.result || pendingDecision(s) || s.operationReports.some((r) => !r.seen)) return reject('Сначала примите решение или прочитайте отчёт.');
+      let marker = s.nextIds.event;
+      s.paused = false;
+      for (let i = 0; i < SANDBOX_WAIT_MINUTES && !s.paused; i++) {
+        advanceMinute(s);
+        if (pendingDecision(s) || s.operationReports.some((r) => !r.seen)
+          || s.log.slice(-32).some((e) => e.id >= marker && ['operation_completed', 'evidence_analyzed', 'case_action', 'interrogation', 'permit_granted', 'permit_denied', 'sandbox_settled'].includes(e.type))) break;
+        marker = s.nextIds.event;
+      }
+      returnHome(s, staffLog(s));
+      s.paused = true;
+      return { ok: true, state: s };
+    }
     case 'ACKNOWLEDGE_INCIDENT': {
       const inc = s.incidents.find((i) => i.id === command.incidentId);
       if (!inc) return reject('Происшествие не найдено.');
@@ -385,14 +418,7 @@ export function reduce(state: GameState, command: Command): CommandResult {
     case 'FABRICATE': {
       const why = fabricateBlocker(s, command.projectId);
       if (why) return reject(why);
-      const f = projectDef(command.projectId)!.fabricate!;
-      post(s, 'fabrication', -toCents(f.cost), `Изготовление: ${equipmentType(f.typeId)?.label ?? f.typeId}`);
-      s.resources.reagents -= f.reagents;
-      for (let i = 0; i < f.units; i++) {
-        const n = s.equipment.filter((u) => u.typeId === f.typeId).length + 1;
-        s.equipment.push({ id: `${f.typeId}-${n}`, typeId: f.typeId, state: 'available', squadId: null });
-      }
-      log(s, 'fabricated', `Изготовлено: ${equipmentType(f.typeId)?.label ?? f.typeId}, ${f.units} ед.`);
+      fabricate(s, command.projectId);
       return { ok: true, state: s };
     }
     case 'REQUEST_PERMIT': {
@@ -624,26 +650,8 @@ export function reduce(state: GameState, command: Command): CommandResult {
       }
       checkDeals(s, (a, n) => post(s, 'deal', a, n), (t, x) => log(s, t, x));
       settleStoryShift(s, (a, n) => post(s, a < 0 ? 'sanction' : 'deal', a, n), (t, x) => log(s, t, x));
-      const ledger = s.economy.ledger.filter((t) => t.shift === s.shift);
+      recordShift(s, opening);
       const open = s.incidents.filter(isOpen);
-      const ops = s.operationReports.filter((r) => r.shift === s.shift);
-      s.reports.push({
-        shift: s.shift,
-        openingBalance: opening,
-        closingBalance: s.economy.balance,
-        income: ledger.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0),
-        expenses: -ledger.filter((t) => t.amount < 0).reduce((a, t) => a + t.amount, 0),
-        unpaid: s.economy.unpaidObligations,
-        openIncidents: open.length,
-        escalatedIncidents: open.filter((i) => i.state === 'escalated').length,
-        operations: {
-          success: ops.filter((r) => r.outcome === 'success').length,
-          partial: ops.filter((r) => r.outcome === 'partial').length,
-          failure: ops.filter((r) => r.outcome === 'failure').length,
-        },
-        injured: ops.flatMap((r) => r.casualties).filter((c) => c.after !== 'dead').length,
-        killed: ops.flatMap((r) => r.casualties).filter((c) => c.after === 'dead').length,
-      });
       s.phase = 'SHIFT_REPORT';
       s.paused = true;
       log(s, 'shift_ended', `Смена ${s.shift} завершена. Открытых вызовов: ${open.length}.`);
@@ -659,21 +667,7 @@ export function reduce(state: GameState, command: Command): CommandResult {
       s.phase = 'BRIEFING';
       s.paused = true;
       for (const q of s.squads) if (q.status === 'resting' || q.status === 'recovery' || q.status === 'treatment') q.status = 'ready';
-      // Между сменами: клиника, проверки кандидатов, адаптация новичков (W6).
-      advanceMedical(s, staffLog(s), (amount, note) => {
-        if (s.economy.balance + amount < 0) return false;
-        post(s, 'treatment', amount, note);
-        return true;
-      });
-      completeChecks(s, (type, text) => log(s, type, text));
-      advanceTraining(s, staffLog(s));
-      advanceConstruction(s, (amount, note) => {
-        if (s.economy.balance + amount < 0) return false;
-        post(s, 'construction', amount, note);
-        return true;
-      }, (type, text) => log(s, type, text));
-      repairEquipment(s, (type, text) => log(s, type, text));
-      advanceResearch(s, (amount, note) => { post(s, 'research', amount, note); return true; }, (type, text, ids) => log(s, type, text, ids));
+      advanceBase(s);
       advancePolitics(s, (a, n) => post(s, a < 0 ? 'sanction' : 'deal', a, n), (t, x) => log(s, t, x));
       advanceInvestigationsShift(s, (a, n) => post(s, 'sanction', a, n), (type, text, ids) => log(s, type, text, ids));
       advanceOps(s, (a, n) => post(s, 'sanction', a, n), (type, text, ids) => log(s, type, text, ids));
@@ -778,6 +772,7 @@ function moveSquads(s: GameState): Set<string> {
 }
 
 function advanceMinute(s: GameState) {
+  if (s.sandbox) cityState(s);
   s.minute += 1;
   if (s.incoming[0] && s.incoming[0].at <= s.minute) {
     while (s.incoming[0] && s.incoming[0].at <= s.minute) receiveCall(s);
@@ -832,6 +827,7 @@ function advanceMinute(s: GameState) {
     }
   }
   if (s.mode === 'sandbox') {
+    if (!s.sandbox?.defeatReason && s.minute >= nextSettlementAt(s)) settleSandboxShift(s);
     advanceSandboxMinute(s);
     return;
   }
@@ -892,6 +888,85 @@ function spawnIncidents(s: GameState, count: number) {
     inc.deadlineMinute += times[k]!;
     s.incoming.push({ at: times[k]!, incident: inc });
   });
+}
+
+function fabricate(s: GameState, projectId: string) {
+  const f = projectDef(projectId)!.fabricate!;
+  post(s, 'fabrication', -toCents(f.cost), `Изготовление: ${equipmentType(f.typeId)?.label ?? f.typeId}`);
+  s.resources.reagents -= f.reagents;
+  for (let i = 0; i < f.units; i++) {
+    const n = s.equipment.filter((u) => u.typeId === f.typeId).length + 1;
+    s.equipment.push({ id: `${f.typeId}-${n}`, typeId: f.typeId, state: 'available', squadId: null });
+  }
+  log(s, 'fabricated', `Изготовлено: ${equipmentType(f.typeId)?.label ?? f.typeId}, ${f.units} ед.`);
+}
+
+function advanceBase(s: GameState) {
+  // Между сменами: клиника, проверки кандидатов, адаптация новичков (W6).
+  advanceMedical(s, staffLog(s), (amount, note) => {
+    if (s.economy.balance + amount < 0) return false;
+    post(s, 'treatment', amount, note);
+    return true;
+  });
+  completeChecks(s, (type, text) => log(s, type, text));
+  advanceTraining(s, staffLog(s));
+  advanceConstruction(s, (amount, note) => {
+    if (s.economy.balance + amount < 0) return false;
+    post(s, 'construction', amount, note);
+    return true;
+  }, (type, text) => log(s, type, text));
+  repairEquipment(s, (type, text) => log(s, type, text));
+  advanceResearch(s, (amount, note) => { post(s, 'research', amount, note); return true; }, (type, text, ids) => log(s, type, text, ids));
+}
+
+function recordShift(s: GameState, opening: number) {
+  const ledger = s.economy.ledger.filter((t) => t.shift === s.shift);
+  const open = s.incidents.filter(isOpen);
+  const ops = s.operationReports.filter((r) => r.shift === s.shift);
+  s.reports.push({
+    shift: s.shift,
+    openingBalance: opening,
+    closingBalance: s.economy.balance,
+    income: ledger.filter((t) => t.amount > 0).reduce((a, t) => a + t.amount, 0),
+    expenses: -ledger.filter((t) => t.amount < 0).reduce((a, t) => a + t.amount, 0),
+    unpaid: s.economy.unpaidObligations,
+    openIncidents: open.length,
+    escalatedIncidents: open.filter((i) => i.state === 'escalated').length,
+    operations: {
+      success: ops.filter((r) => r.outcome === 'success').length,
+      partial: ops.filter((r) => r.outcome === 'partial').length,
+      failure: ops.filter((r) => r.outcome === 'failure').length,
+    },
+    injured: ops.flatMap((r) => r.casualties).filter((c) => c.after !== 'dead').length,
+    killed: ops.flatMap((r) => r.casualties).filter((c) => c.after === 'dead').length,
+  });
+}
+
+/** Дежурство продолжается без экранов начала смены. По графику работают общие мощности Дирекции. */
+function settleSandboxShift(s: GameState) {
+  const opening = s.economy.balance - s.economy.ledger.filter((t) => t.shift === s.shift).reduce((sum, t) => sum + t.amount, 0);
+  post(s, 'funding', sandboxFunding(s), 'Финансирование дежурства');
+  post(s, 'salary', -aliveStaff(s).reduce((sum, p) => sum + p.salary, 0), 'Жалование');
+  const upkeep = upkeepPerShift(s);
+  if (upkeep) post(s, 'upkeep', -upkeep, 'Содержание штаба');
+  checkDeals(s, (a, n) => post(s, 'deal', a, n), (t, x) => log(s, t, x));
+  recordShift(s, opening);
+
+  s.shift += 1;
+  cityState(s).settlementAt = s.minute + SANDBOX_CYCLE_MINUTES;
+  advanceDistricts(s);
+  advanceBase(s);
+  for (const id of cityState(s).production) {
+    const batch = projectDef(id)?.fabricate;
+    if (!batch || s.economy.balance < toCents(batch.cost + 5) || fabricateBlocker(s, id)) continue;
+    const units = s.equipment.filter((e) => e.typeId === batch.typeId && e.state !== 'consumed').length;
+    if (units < batch.units) fabricate(s, id);
+  }
+  advancePolitics(s, (a, n) => post(s, a < 0 ? 'sanction' : 'deal', a, n), (t, x) => log(s, t, x));
+  for (const p of s.staff) if (p.adaptation > 0) p.adaptation -= 1;
+  refreshCandidates(s);
+  log(s, 'sandbox_settled', `Дежурство ${s.shift - 1} завершено. Финансы и работы штаба пересчитаны.`);
+  checkSandboxDefeat(s);
 }
 
 function post(s: GameState, kind: TransactionKind, amount: number, note: string) {

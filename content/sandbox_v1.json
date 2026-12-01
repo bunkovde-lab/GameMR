@@ -2,7 +2,7 @@
   "rules": {
     "startingBalanceRe": 45,
     "squadSlotCostRe": 25,
-    "maxSquads": 2,
+    "maxSquads": 3,
     "districtUnlockRewardRe": 15,
     "districtUnlockMinOrder": 50,
     "eventDeadlineMinutes": 180,

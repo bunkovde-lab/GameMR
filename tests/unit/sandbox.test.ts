@@ -54,12 +54,13 @@ describe('Sandbox vertical slice: continuous play and case events', () => {
     expect(s.incoming).toEqual([]);
   });
 
-  it('manual pause is owned by the player and time never ends a sandbox shift', () => {
+  it('manual pause is owned by the player and accounting does not interrupt continuous play', () => {
     let s = ok(createSandboxState(), { type: 'PAUSE' });
     expect(reduce(s, { type: 'TICK', minutes: 10 }).ok).toBe(false);
     s = ok(s, { type: 'RESUME' });
-    s = ok(s, { type: 'TICK', minutes: 721 });
+    s = tick(s, 721);
     expect(s.minute).toBe(721);
+    expect(s.shift).toBe(4);
     expect(s.phase).toBe('ACTIVE');
     expect(reduce(s, { type: 'END_SHIFT' }).ok).toBe(false);
     expect(reduce(s, { type: 'ADVANCE_SHIFT' }).ok).toBe(false);
@@ -272,9 +273,9 @@ function withDuty(): GameState {
 }
 
 describe('Sandbox duty background', () => {
-  it('starts only after the first completed case operation and auto-pauses on the first ordinary call', () => {
+  it('can start after the first case operation and auto-pauses on the first ordinary call', () => {
     const s = createSandboxState();
-    for (let i = 0; i < 400; i++) { s.minute += 1; advanceSandboxMinute(s); }
+    for (let i = 0; i < 100; i++) { s.minute += 1; advanceSandboxMinute(s); }
     expect(s.incidents.filter((i) => i.duty)).toHaveLength(0);
     const opener = s.incidents[0]!;
     opener.state = 'resolved_success';

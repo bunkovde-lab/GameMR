@@ -127,8 +127,10 @@
       "actions": [
         { "id": "a_search", "label": "Обыск реестров пациентов", "kind": "field", "minutes": 90, "permit": "judicial", "reveals": ["e02"], "hint": "Жилой дом: обыск только по ордеру." },
         { "id": "a_statement", "label": "Принять заявление пациента", "kind": "desk", "minutes": 45, "reveals": ["e03"] },
+        { "id": "a_patient_copy", "label": "Сверить добровольно переданные карты", "kind": "desk", "minutes": 120, "requires": ["e03"], "reveals": ["e02"], "weak": "Копии передали пациенты. Цепочка хранения неполная.", "sandboxOnly": true, "hint": "Если суд отказал в обыске, карты можно сверить с добровольного согласия пациентов. Копии слабее оригинала." },
         { "id": "a_books", "label": "Проверить бухгалтерию клиники", "kind": "desk", "minutes": 60, "requires": ["e01"], "reveals": ["e04"] },
         { "id": "a_protocols", "label": "Изъять копию протоколов отсрочек", "kind": "field", "minutes": 60, "permit": "judicial", "requires": ["e02"], "reveals": ["e05"] },
+        { "id": "a_voluntary_protocols", "label": "Запросить копию у Ашер", "kind": "desk", "minutes": 90, "requires": ["e09"], "reveals": ["e05"], "weak": "Копию сохранила свидетельница. Суд может потребовать оригинал.", "sandboxOnly": true, "hint": "Ашер передаст копию после сотрудничества под защитой." },
         { "id": "a_crosscheck", "label": "Сопоставить с данными дела №418", "kind": "desk", "minutes": 60, "requires": ["c1:e03", "c1:e08"], "reveals": ["e07"], "hint": "Нужны список отсрочек и две версии архива из дела №418." },
         { "id": "a_crosscheck_alt", "label": "Сопоставить по картам пациентов (без архива)", "kind": "desk", "minutes": 120, "requires": ["e02"], "reveals": ["e07"], "weak": "Сопоставлено без архива Дома Вельт: суд сочтёт неполным.", "hint": "Обходной путь, если данных дела №418 нет: дольше и слабее." },
         { "id": "a_waste", "label": "Экспертиза отходов", "kind": "lab", "minutes": 90, "requires": ["e01"], "reveals": ["e08"] }

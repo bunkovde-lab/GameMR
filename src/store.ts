@@ -20,7 +20,7 @@ interface Snapshot {
 }
 
 /** Команды, после которых делается автосохранение (ТЗ §5.4). */
-const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'ANALYZE_EVIDENCE', 'LINK_EVIDENCE', 'UNLINK_EVIDENCE', 'LINK_PAIR', 'INTERROGATE', 'REQUEST_CASE_PERMIT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT'];
+const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'ANALYZE_EVIDENCE', 'LINK_EVIDENCE', 'UNLINK_EVIDENCE', 'LINK_PAIR', 'INTERROGATE', 'REQUEST_CASE_PERMIT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT', 'SET_DISTRICT_PATROL', 'WAIT_SANDBOX', 'SET_SANDBOX_PRODUCTION', 'OPEN_DISTRICT_FOLLOW_UP', 'DELEGATE_DUTY_INCIDENT', 'IGNORE_DUTY_INCIDENT'];
 
 let snapshot: Snapshot = { game: createInitialState(), notice: null };
 let noticeId = 0;
@@ -43,12 +43,17 @@ export function dispatch(command: Command): boolean {
   }
   const before = snapshot.game;
   set({ game: result.state });
-  if (command.type === 'TICK' && result.state.paused && result.state.incidents.length > before.incidents.length) {
-    const fresh = result.state.incidents.slice(before.incidents.length).map((i) => i.title).join(', ');
+  const freshCalls = result.state.incidents.slice(before.incidents.length).filter((i) => i.state === 'new');
+  const quickReports = result.state.operationReports.slice(before.operationReports.length).filter((r) => r.seen);
+  if ((command.type === 'TICK' || command.type === 'WAIT_SANDBOX') && result.state.paused && freshCalls.length) {
+    const fresh = freshCalls.map((i) => i.title).join(', ');
     notify('good', `Новый вызов: ${fresh}. Игра на паузе — решите, кого отправить.`);
+  } else if (quickReports.length) {
+    notify('good', quickReports.map((r) => `«${r.squadName}» закрыл вызов «${r.incidentTitle}». ${r.findings?.[0] ?? ''}`).join(' '));
   }
   const sandboxDefeated = !before.sandbox?.defeatReason && !!result.state.sandbox?.defeatReason;
-  if (sandboxDefeated || AUTOSAVE_AFTER.includes(command.type)) {
+  const settled = !!before.sandbox && result.state.shift !== before.shift;
+  if (sandboxDefeated || settled || quickReports.length > 0 || AUTOSAVE_AFTER.includes(command.type)) {
     saveToSlot(autoSlotFor(result.state), result.state).catch((e: Error) => notify('bad', `Автосохранение не удалось: ${e.message}`));
   }
   return true;

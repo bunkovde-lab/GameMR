@@ -94,6 +94,8 @@ const MIGRATIONS: Record<number, (s: Record<string, unknown>) => Record<string, 
   },
   /** v13 → v14: новые поля статистики и прогрессии песочницы добавляются по мере игры. */
   13: (s) => s,
+  /** v14 → v15: городское управление создаётся при продолжении песочницы. */
+  14: (s) => s,
 };
 
 export function toSaveFile(state: GameState, label: string, now: Date): SaveFile {
@@ -154,6 +156,11 @@ function validateState(s: Record<string, unknown>): string | null {
     if (!Number.isInteger(duty.generated)) return 'неверный счётчик дежурных вызовов';
     for (const key of ['squadSlots', 'order', 'legitimacy', 'readiness'] as const)
       if (!Number.isFinite(sb[key])) return `неверное значение sandbox.${key}`;
+    if (sb.city !== undefined) {
+      if (!isObject(sb.city) || !Array.isArray(sb.city.patrolDistricts) || !Array.isArray(sb.city.production)
+        || !isObject(sb.city.lastCalls) || !isObject(sb.city.leads) || !Number.isInteger(sb.city.settlementAt))
+        return 'неверное состояние города в песочнице';
+    }
     if (typeof sb.activeCaseId !== 'string') return 'нет активного дела песочницы';
   } else if (s.sandbox !== undefined) return 'состояние песочницы без режима песочницы';
   const rng = s.rng as Record<string, unknown> | undefined;

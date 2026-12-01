@@ -4,7 +4,10 @@ import { dutyTemplateFor, SQUADS_DEMO, toCents, type DutyTemplateDef } from './c
 import { actionDef, caseDef, caseFile, completeFieldAction, courtChance } from './investigations';
 import { districtById } from './map/mapConfig';
 import { nextFloat, nextInt } from './rng';
-import { isOpen } from './selectors';
+import { isOpen, formatRe } from './selectors';
+import { earlyWarning } from './facilities';
+import { RESEARCH, isDone } from './research';
+import { canPatrolResolve, cityState, districtActivity, limitCity, patrolDistricts, SANDBOX_CYCLE_MINUTES } from './sandboxCity';
 import { hasFlag, setFlag } from './flags';
 import type {
   DistrictId, DutyKind, GameState, Incident, OperationReport, SandboxGoal, SandboxOutcome, SandboxState, SandboxSessionStats, SandboxRecord, Severity, Squad,
@@ -204,6 +207,8 @@ export function createSandboxState(seed: number = DEFAULT_SEED, records: Sandbox
   s.campaign.ending = null;
   s.campaign.endingSeen = false;
   log(s, 'sandbox_started', 'Песочница: доступен Административный центр. Первый вызов связан с делом №418.');
+  for (const d of s.districts) d.threat = Math.round((100 - d.civilianTrust) / 2);
+  cityState(s);
   spawnSandboxEvent(s, 'c1-open');
   return s;
 }
@@ -252,18 +257,35 @@ export function startSandboxFieldAction(s: GameState, caseId: string, actionId: 
   return incident;
 }
 
-export function buySandboxSquad(s: GameState): string | null {
+function availableSquadMembers(s: GameState) {
+  const assigned = new Set(s.squads.flatMap((q) => q.memberIds));
+  return s.staff.filter((p) => !assigned.has(p.id) && !p.adaptation && !p.training && !p.home
+    && !s.medical.patients.some((x) => x.staffId === p.id)
+    && !s.research.some((x) => x.researcherId === p.id && !['completed', 'failed'].includes(x.status))
+    && !s.investigations.cases.some((f) => f.tasks.some((t) => t.staffId === p.id))
+    && ['healthy', 'fatigued', 'light_injury'].includes(p.health)).slice(0, 3).map((p) => p.id);
+}
+
+export function sandboxSquadBlocker(s: GameState): string | null {
   const sb = s.sandbox;
-  if (!sb) return 'Покупка доступна только в песочнице.';
-  if (sb.defeatReason) return 'Этот сценарий уже завершён.';
+  if (!sb) return 'Формирование доступно в песочнице.';
+  if (sb.defeatReason) return 'Дежурство завершено.';
+  if (s.squads.length >= SANDBOX_RULES.maxSquads) return `Лимит — ${SANDBOX_RULES.maxSquads} отряда.`;
+  if (s.squads.length >= sb.unlockedDistricts.length) return 'Сначала откройте следующий район.';
+  if (s.economy.balance < toCents(SANDBOX_RULES.squadSlotCostRe)) return `Нужно ${SANDBOX_RULES.squadSlotCostRe} РЕ.`;
+  if (availableSquadMembers(s).length < 2) return 'Нужны два свободных сотрудника в резерве.';
+  return null;
+}
+
+export function buySandboxSquad(s: GameState): string | null {
+  const why = sandboxSquadBlocker(s);
+  if (why) return why;
+  const sb = s.sandbox!;
   const cost = toCents(SANDBOX_RULES.squadSlotCostRe);
-  if (s.squads.length >= SANDBOX_RULES.maxSquads) return `В этом срезе максимум ${SANDBOX_RULES.maxSquads} отряда.`;
-  if (s.squads.length >= sb.unlockedDistricts.length) return 'Число отрядов не может превышать число открытых районов.';
-  if (s.economy.balance < cost) return `Нужно ${SANDBOX_RULES.squadSlotCostRe} РЕ.`;
-  const def = SQUADS_DEMO.find((q) => q.id === 'resonance')!;
-  const memberIds = ['p4', 'p5', 'p6'].filter((id) => s.staff.some((p) => p.id === id && p.health !== 'dead'));
-  if (!memberIds.length) return 'Нет сотрудников для нового отряда.';
-  post(s, -cost, 'Покупка слота второго отряда');
+  const def = SQUADS_DEMO.find((q) => q.id === (s.squads.length === 1 ? 'resonance' : 'sigma'))!;
+  const district = sb.unlockedDistricts[s.squads.length]!;
+  const memberIds = availableSquadMembers(s);
+  post(s, -cost, `Формирование отряда «${def.name}»`);
   const stats = ensureStats(s);
   stats.reSpent += SANDBOX_RULES.squadSlotCostRe;
   s.squads.push({
@@ -271,7 +293,7 @@ export function buySandboxSquad(s: GameState): string | null {
     name: def.name,
     memberIds,
     status: 'ready',
-    currentNodeId: districtById('residential')!.serviceNode,
+    currentNodeId: districtById(district)!.serviceNode,
     assignedIncidentId: null,
     movement: null,
     operation: null,
@@ -279,7 +301,7 @@ export function buySandboxSquad(s: GameState): string | null {
   });
   sb.squadSlots = s.squads.length;
   sb.readiness = clamp(sb.readiness + 8);
-  log(s, 'sandbox_squad_bought', `Куплен слот отряда «${def.name}»: ${memberIds.length} сотрудника, база — Жилые кварталы.`);
+  log(s, 'sandbox_squad_bought', `Куплен слот отряда «${def.name}»: ${memberIds.length} сотрудника, место формирования — ${districtById(district)!.name}.`);
   return null;
 }
 
@@ -308,8 +330,9 @@ function scheduleNextDuty(s: GameState) {
   const span = Math.max(0, rules.maxIntervalMinutes - rules.minIntervalMinutes);
   let jitter = 0;
   if (span) [jitter, s.rng] = nextInt(s.rng, span + 1);
+  const coverage = Math.min(3, sb.unlockedDistricts.length - 1);
   const singleRecovering = s.squads.length === 1 && s.squads[0]!.status !== 'ready';
-  sb.duty.nextAt = s.minute + (rules.minIntervalMinutes + jitter) * (singleRecovering ? 2 : 1);
+  sb.duty.nextAt = s.minute + (rules.minIntervalMinutes + jitter - coverage * 20) * (singleRecovering ? 2 : 1);
 }
 
 /** Городской фон живёт отдельно от очереди кампании incoming и не затрагивает её. */
@@ -322,7 +345,13 @@ function advanceDuty(s: GameState) {
     sb.duty.nextAt = s.minute + DATA.duty.retryMinutes;
     return;
   }
-  const pool = DATA.duty.templates.filter((d) => sb.unlockedDistricts.includes(d.districtId));
+  const city = cityState(s);
+  const available = DATA.duty.templates.filter((d) => sb.unlockedDistricts.includes(d.districtId) && !active.some((i) => i.title === d.title));
+  const fresh = available.filter((d) => city.lastCalls[d.districtId] !== d.title);
+  const pool = (fresh.length ? fresh : available).flatMap((d) => {
+    const district = s.districts.find((x) => x.id === d.districtId)!;
+    return Array.from({ length: districtActivity(district) }, () => d);
+  });
   if (!pool.length) {
     sb.duty.nextAt = s.minute + DATA.duty.retryMinutes;
     return;
@@ -335,7 +364,9 @@ function advanceDuty(s: GameState) {
   const ready = s.squads.some((q) => q.status === 'ready' && q.memberIds.length > 0);
   const urgentAllowed = sb.unlockedDistricts.length >= 2 && ready && sb.order >= 35
     && !active.some((i) => i.duty?.urgent);
-  const urgent = urgentAllowed && urgentRoll < DATA.duty.urgentChancePercent;
+  const zone = s.districts.find((d) => d.id === def.districtId)!;
+  const urgentChance = DATA.duty.urgentChancePercent + Math.floor(zone.threat / 2);
+  const urgent = urgentAllowed && urgentRoll < urgentChance;
   const baseDeadline = urgent ? DATA.duty.urgentDeadlineMinutes : DATA.duty.deadlineMinutes;
   const inc: Incident = {
     id: `duty-${s.nextIds.incident++}`,
@@ -346,15 +377,40 @@ function advanceDuty(s: GameState) {
     severity: urgent ? 'high' : def.kind === 'brawl' || def.kind === 'hazard' ? 'medium' : 'low',
     state: 'new',
     deadlineType: 'expire',
-    deadlineMinute: s.minute + baseDeadline + (ready ? 0 : 60),
+    deadlineMinute: s.minute + baseDeadline + earlyWarning(s) + (isDone(s, 'uzel') ? 15 : 0) + (urgent && zone.civilianTrust >= 60 && isDone(s, 'district_contacts') ? 25 : 0) + (ready ? 0 : 60),
     createdShift: s.shift,
-    duty: { kind: def.kind, urgent, rewardRe: def.rewardRe + (urgent ? 2 : 0) },
+    duty: { kind: def.kind, urgent, rewardRe: def.rewardRe + (urgent ? 5 : 0) },
   };
   s.incidents.push(inc);
   sb.duty.generated += 1;
-  log(s, 'duty_incident_created', `${urgent ? 'Срочный дежурный вызов' : 'Дежурный вызов'}: ${inc.title}. К расследованию не относится.`);
-  s.paused = true;
+  city.lastCalls[def.districtId] = def.title;
+  if (canPatrolResolve(s, inc)) delegateDutyIncident(s, inc.id);
+  else {
+    log(s, 'duty_incident_created', `${urgent ? 'Операция по угрозе' : 'Дежурный вызов'}: ${inc.title}.`);
+    s.paused = true;
+  }
   scheduleNextDuty(s);
+}
+
+/** Направление проверки выбирает игрок. Повторная операция использует тот же профиль и последствия района. */
+export function openDistrictFollowUp(s: GameState, districtId: DistrictId): string | null {
+  if (!s.sandbox || s.sandbox.defeatReason) return 'Проверка доступна во время дежурства.';
+  const city = cityState(s);
+  const lead = city.leads[districtId];
+  const source = lead && s.incidents.find((i) => i.id === lead.sourceId);
+  if (!lead || lead.until <= s.minute || !source?.duty) return 'Актуальной зацепки нет.';
+  const active = s.incidents.filter((i) => i.duty && isOpen(i));
+  if (active.length >= DATA.duty.maxActive || active.some((i) => i.duty?.urgent))
+    return 'Сначала освободите место в очереди выездов.';
+  const next: Incident = {
+    ...source, id: `duty-${s.nextIds.incident++}`, createdShift: s.shift, state: 'new',
+    deadlineMinute: s.minute + DATA.duty.urgentDeadlineMinutes + earlyWarning(s),
+    duty: { ...source.duty, followUp: true, rewardRe: source.duty.rewardRe + 2 },
+  };
+  delete city.leads[districtId];
+  s.incidents.push(next);
+  log(s, 'district_follow_up', `«${districtById(districtId)!.name}»: проверка серии вызовов «${source.title}» появилась на карте.`);
+  return null;
 }
 
 function dutyCommandBlocker(s: GameState, incidentId: string): Incident | string {
@@ -369,6 +425,9 @@ export function delegateDutyIncident(s: GameState, incidentId: string): string |
   if (typeof found === 'string') return found;
   applyDutyEffect(s, dutyEffect(found, 'patrol'), 'Дежурный наряд принял вызов');
   found.state = 'resolved_partial';
+  const d = s.districts.find((x) => x.id === found.districtId)!;
+  d.threat = limitCity(d.threat + (found.duty!.urgent ? 4 : -1));
+  if (found.duty!.urgent) d.safety = limitCity(d.safety - 2);
   const stats = ensureStats(s);
   stats.dutyTotal += 1;
   stats.dutyDelegated += 1;
@@ -382,6 +441,10 @@ function ignoreDuty(s: GameState, inc: Incident, expired: boolean) {
   sb.order = Math.max(1, clamp(sb.order + effect.order));
   sb.legitimacy = Math.max(1, clamp(sb.legitimacy + effect.legitimacy));
   inc.state = 'expired';
+  const d = s.districts.find((x) => x.id === inc.districtId)!;
+  d.threat = limitCity(d.threat + (inc.duty!.urgent ? 12 : 6));
+  d.safety = limitCity(d.safety - (inc.duty!.urgent ? 5 : 2));
+  d.civilianTrust = limitCity(d.civilianTrust - (inc.duty!.urgent ? 4 : 1));
   const stats = ensureStats(s);
   stats.dutyTotal += 1;
   stats.dutyIgnored += 1;
@@ -467,12 +530,33 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
     if (c.after !== 'healthy' && c.after !== 'fatigued') stats.casualties += 1;
     if (c.after === 'dead') continue;
     const light = c.after === 'light_injury' || c.after === 'fatigued';
-    sb.recovery[c.staffId] = s.minute + (light ? SANDBOX_RULES.lightRecoveryMinutes : SANDBOX_RULES.recoveryMinutes);
+    const bonus = (isDone(s, 'mobile_triage') ? 45 : 0) + (s.facilities.medical - 1) * 25;
+    sb.recovery[c.staffId] = s.minute + Math.max(30, (light ? SANDBOX_RULES.lightRecoveryMinutes : SANDBOX_RULES.recoveryMinutes) - bonus);
   }
 
   if (inc.duty) {
     const def = dutyTemplateFor(inc)!;
     const effect = dutyEffect(inc, report.outcome);
+    const d = s.districts.find((x) => x.id === inc.districtId)!;
+    const sourceFound = inc.duty.urgent && report.outcome === 'success' && report.decisions.some((choice) => choice.optionId === 'crisis_trace');
+    if (sourceFound && !inc.duty.followUp) {
+      cityState(s).leads[d.id] = { sourceId: inc.id, until: s.minute + 2 * SANDBOX_CYCLE_MINUTES };
+      (report.findings ??= []).push(`Найдена связь с предыдущими происшествиями. В карточке района «${d.name}» доступна проверка серии.`);
+    }
+    const threatDelta = report.outcome === 'success' ? (inc.duty.followUp ? -40 : inc.duty.urgent ? -19 : -9) : report.outcome === 'partial' ? -3 : 7;
+    if (inc.duty.followUp && report.outcome === 'success') (report.findings ??= []).push('Связь с предыдущими вызовами подтверждена. Источник серии перекрыт, активность угроз в районе резко упала.');
+    d.threat = limitCity(d.threat + threatDelta);
+    if (report.outcome === 'success' && patrolDistricts(s).includes(d.id)) {
+      const overflow = s.districts.filter((x) => x.id !== d.id && sb.unlockedDistricts.includes(x.id) && !patrolDistricts(s).includes(x.id))
+        .sort((a, b) => b.threat - a.threat)[0];
+      if (overflow) overflow.threat = limitCity(overflow.threat + (inc.duty.urgent ? 5 : 2));
+    }
+    const reagents = report.outcome === 'success' && (inc.duty.kind === 'hazard' || inc.duty.urgent)
+      ? Math.min(inc.duty.urgent ? 2 : 1, Math.max(0, RESEARCH.reagents.cap - s.resources.reagents)) : 0;
+    s.resources.reagents += reagents;
+    if (!inc.duty.urgent && report.outcome === 'success' && report.casualties.length === 0) report.seen = true;
+    if (effect.rewardRe > 0) (report.findings ??= []).push(`Награда за выезд: ${formatRe(toCents(effect.rewardRe))} РЕ.`);
+    if (reagents > 0) (report.findings ??= []).push(`Пополнен запас реагентов: +${reagents}.`);
     applyDutyEffect(s, effect, `Дежурный вызов: ${inc.title}`);
     report.findings = [...(report.findings ?? []), report.outcome === 'failure' ? def.failureText : def.successText];
     stats.dutyTotal += 1;
@@ -537,6 +621,10 @@ export function expireDutyIncident(s: GameState, inc: Incident) {
 /** Просроченный вызов дела ведёт в другую ветвь, а не к перезапуску. */
 export function expireSandboxIncident(s: GameState, inc: Incident) {
   if (!inc.sandbox || !s.sandbox) return;
+  if (inc.sandbox.eventId === 'c1-open' || inc.sandbox.eventId === 'c2-open') {
+    inc.deadlineMinute += SANDBOX_CYCLE_MINUTES;
+    return;
+  }
   inc.state = 'expired';
   changeVitals(s, { order: -10, legitimacy: -3, readiness: -5 });
   log(s, 'sandbox_expired', `${inc.title}: исходная возможность упущена, открывается обходной путь.`);
@@ -556,7 +644,7 @@ export function advanceSandboxMinute(s: GameState) {
     if (s.minute < at) continue;
     const p = s.staff.find((x) => x.id === staffId);
     const deployed = s.squads.some((q) => q.memberIds.includes(staffId) && ['en_route', 'on_scene'].includes(q.status));
-    if (!p || deployed) {
+    if (!p || deployed || s.medical.patients.some((pt) => pt.staffId === staffId)) {
       sb.recovery[staffId] = s.minute + 30;
       continue;
     }
@@ -578,13 +666,12 @@ export function advanceSandboxMinute(s: GameState) {
   }
   const every = SANDBOX_RULES.passivePressureEveryMinutes * (ready ? 1 : 2);
   if (every > 0 && s.minute % every === 0) {
-    const waiting = s.incidents.filter((i) => ['new', 'acknowledged', 'escalated'].includes(i.state)).length;
-    if (waiting) changeVitals(s, { order: -waiting, readiness: ready ? 0 : 1 });
-    else if (!s.squads.some((q) => q.operation)) changeVitals(s, { readiness: 1 });
+    if (!s.squads.some((q) => q.operation)) changeVitals(s, { readiness: 1 });
   }
 
   checkSandboxProgression(s);
 
+  if (sb.duty.nextAt === null && s.minute >= SANDBOX_CYCLE_MINUTES) sb.duty.nextAt = s.minute;
   if (!sb.defeatReason) advanceDuty(s);
 }
 
@@ -646,6 +733,8 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
     for (const flag of c.flags ?? []) setFlag(s, flag);
     const cd = sandboxCaseDef(caseId)!;
     addUnique(sb.controlledDistricts, cd.districtId);
+    const zone = s.districts.find((d) => d.id === cd.districtId);
+    if (zone) zone.threat = limitCity(zone.threat - (outcome === 'full' ? 25 : 10));
     if (outcome === 'full') {
       post(s, toCents(20), `Дело №${d.number}: полная награда`);
       changeVitals(s, { order: 12, legitimacy: 8, readiness: 5 });

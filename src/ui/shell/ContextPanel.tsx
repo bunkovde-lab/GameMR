@@ -1,3 +1,4 @@
+import { patrolDistricts, patrolSlots, stabilizedDistricts } from '../../core/sandboxCity';
 import { dispatchBlocker } from '../../core/reduce';
 import { DISPATCH_RULES, forecastWord, incidentProfile, tacticById } from '../../core/dispatch';
 import { buildRoute, etaMinutes } from '../../core/map/graph';
@@ -167,17 +168,46 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
   if (!d || !geo) return null;
   const incidents = game.incidents.filter((i) => i.districtId === id && isOpen(i));
   const locked = !!game.sandbox && !game.sandbox.unlockedDistricts.includes(d.id);
-  const controlled = !!game.sandbox?.controlledDistricts.includes(d.id);
+  const controlled = !!game.sandbox && stabilizedDistricts(game).some((zone) => zone.id === d.id);
+  const patrols = patrolDistricts(game);
+  const assigned = patrols.includes(d.id);
+  const allBusy = patrols.length >= patrolSlots(game);
+  const lead = game.sandbox?.city?.leads[d.id];
+  const source = lead && game.incidents.find((i) => i.id === lead.sourceId);
+  const urgentOpen = game.incidents.some((i) => i.duty?.urgent && isOpen(i));
   return (
     <div data-testid="district-card" data-district={id}>
       <h3 className="card-title">{d.name}</h3>
-      {game.sandbox && <p className={locked ? 'warn' : controlled ? 'good' : 'known'} data-testid="district-sandbox-status">{locked ? 'Закрыто: доступ расширяется по итогам работы Дирекции.' : controlled ? 'Район под контролем дирекции.' : 'Район открыт для операций.'}</p>}
+      {game.sandbox && <p className={locked ? 'warn' : controlled ? 'good' : 'known'} data-testid="district-sandbox-status">{locked ? 'Закрыто: доступ расширяется по итогам работы Дирекции.' : controlled ? 'Обстановка стабильна.' : 'Район открыт для операций.'}</p>}
       <p className="muted">{geo.description}</p>
       <dl className="kv">
         <dt>Безопасность</dt><dd>{d.safety}%</dd>
         <dt>Доверие жителей</dt><dd>{d.civilianTrust}%</dd>
-        <dt>Известные угрозы</dt><dd>{d.threat}</dd>
+        <dt>{game.sandbox ? 'Активность угроз' : 'Известные угрозы'}</dt><dd>{d.threat}{game.sandbox ? ' / 100' : ''}</dd>
       </dl>
+      {game.sandbox && !locked && (
+        <section className="sandbox-patrol">
+          <button className="btn wide" disabled={!assigned && allBusy} data-testid="district-patrol"
+            onClick={() => dispatch({ type: 'SET_DISTRICT_PATROL', districtId: d.id, enabled: !assigned })}>
+            {assigned ? 'Снять местный патруль' : 'Назначить местный патруль'} · {patrols.length}/{patrolSlots(game)}
+          </button>
+          <p className="hint">{!assigned && allBusy
+            ? 'Переназначьте наряд из другого района или улучшите оперативный центр.'
+            : assigned && (d.civilianTrust < 45 || d.threat >= 65)
+              ? 'Патруль сдерживает рост угроз. При нынешней обстановке вызовы передаются Дирекции.'
+              : 'Наряд сдерживает рост угроз и сам разбирает мелкие вызовы при доверии от 45 и угрозах ниже 65.'}</p>
+        </section>
+      )}
+      {!locked && lead && source && lead.until > game.minute && (
+        <section className="sandbox-patrol">
+          <b>Зацепка по серии вызовов</b>
+          <p className="hint">«{source.title}» связано с предыдущими происшествиями. Адрес актуален ещё {lead.until - game.minute} мин.</p>
+          <button className="btn wide" data-testid="district-follow-up" disabled={urgentOpen}
+            onClick={() => dispatch({ type: 'OPEN_DISTRICT_FOLLOW_UP', districtId: d.id })}>
+            {urgentOpen ? 'Сначала разберите срочную операцию' : 'Открыть проверку на карте'}
+          </button>
+        </section>
+      )}
       <h4 className="section-title">Открытые вызовы · {incidents.length}</h4>
       <ul className="plain-list">
         {incidents.map((i) => (

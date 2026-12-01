@@ -122,7 +122,7 @@ export function OperationReportDialog({ game, onOpenCase }: { game: GameState; o
                 {r.casualties.map((c) => <li key={c.staffId} className={`face-row${c.after === 'dead' ? ' kia' : ''}`}><Portrait id={c.staffId} name={c.name} health={c.after} size="sm" /><span><b>{c.name}</b>: {HEALTH_LOG[c.after]}</span></li>)}
               </ul>
             )}
-          <p className="hint">Опыт +{r.xp} выжившим, усталость +{r.fatigue}.</p>
+          <p className="hint">Опыт +{r.xp} выжившим, усталость {game.sandbox ? 'до ' : ''}+{r.fatigue}.</p>
           <h4 className="section-title">Снаряжение</h4>
           <ul className="plain-list">
             {r.equipment.length === 0 && <li className="muted">не брали</li>}

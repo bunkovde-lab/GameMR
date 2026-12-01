@@ -26,13 +26,15 @@ export function ProjectsTab({ game }: { game: GameState }) {
         <div><dt>Реагенты</dt><dd data-testid="reagents">{game.resources.reagents} / {RESEARCH.reagents.cap}</dd></div>
         <div><dt>Поставка</dt><dd>+{reagentSupply(game)} за смену</dd></div>
       </dl>
-      <p className="hint">Этапы оплачиваются деньгами и реагентами между сменами. Исследователь на время проекта выходит из отряда. Реагенты нельзя купить сразу: они приходят с поставкой.</p>
+      <p className="hint">{game.sandbox
+        ? 'Этапы идут при каждом расчёте штаба. Исследователь временно выходит из отряда. Реагенты поступают с поставками и с некоторых выездов.'
+        : 'Этапы оплачиваются деньгами и реагентами между сменами. Исследователь на время проекта выходит из отряда. Реагенты приходят с поставкой.'}</p>
       <div className="branch-grid">
         {BRANCHES.map((b) => (
           <section key={b} className="sq-card branch" data-testid={`rbranch-${b}`}>
             <header><b>{RESEARCH.branches[b]}</b></header>
             <ol className="node-list">
-              {PROJECTS.filter((d) => d.branch === b).map((d) => <ProjectRow key={d.id} game={game} d={d} />)}
+              {PROJECTS.filter((d) => d.branch === b && (!d.sandboxOnly || game.sandbox)).map((d) => <ProjectRow key={d.id} game={game} d={d} />)}
             </ol>
           </section>
         ))}
@@ -64,12 +66,19 @@ function ProjectRow({ game, d }: { game: GameState; d: ProjectDef }) {
       {v.status === 'completed' && d.fabricate && (() => {
         const why = fabricateBlocker(game, d.id);
         const t = equipmentType(d.fabricate.typeId);
+        const producing = game.sandbox?.city?.production.includes(d.id) ?? false;
         return (
           <>
             <button className="btn" disabled={!!why} onClick={() => dispatch({ type: 'FABRICATE', projectId: d.id })} data-testid={`fab-${d.id}`}>
               Изготовить {t?.label.toLowerCase()} ×{d.fabricate.units} · {d.fabricate.cost} РЕ{d.fabricate.reagents ? ` · ${d.fabricate.reagents} реаг.` : ''}
             </button>
             {why && <small className="why">{why}</small>}
+            {game.sandbox && (
+              <label><input type="checkbox" checked={producing} data-testid={`fab-auto-${d.id}`}
+                onChange={(e) => dispatch({ type: 'SET_SANDBOX_PRODUCTION', projectId: d.id, enabled: e.currentTarget.checked })} />
+                Пополнять запас до одной партии при расчёте штаба
+              </label>
+            )}
           </>
         );
       })()}

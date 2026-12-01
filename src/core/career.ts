@@ -10,10 +10,10 @@ import type { GameState, OperationReport, Relation, Staff, StaffRole, Stats, Tac
  * Эффекты качественные и с потолками: они правят отдельные слагаемые формулы §6.3, а не «+N% ко всему».
  */
 
-export type BranchId = 'command' | 'counterintel' | 'operations';
+export type BranchId = 'command' | 'counterintel' | 'operations' | 'service';
 export interface NodeDef {
   id: string; tier: number; label: string; desc: string; effect: string; points: number; cost: number; shifts: number;
-  rankMin: number; stat?: { key: keyof Stats; min: number }; branch: BranchId;
+  sandboxOnly?: boolean; rankMin: number; stat?: { key: keyof Stats; min: number }; branch: BranchId;
 }
 export interface OrganDef {
   id: string; label: string; ability: string; desc: string; effect: string; load: number; cost: number; shifts: number;
@@ -58,7 +58,9 @@ const onMission = (s: GameState, id: string) => s.squads.some((q) => q.memberIds
 export function courseBlocker(s: GameState, staffId: string, nodeId: string): string | null {
   const p = s.staff.find((x) => x.id === staffId);
   const n = nodeById(nodeId);
-  if (!p || !n) return 'Нет такого сотрудника или навыка.';
+  if (!p || !n || (n.sandboxOnly && !s.sandbox)) return 'Нет такого сотрудника или навыка.';
+  if (s.sandbox && s.investigations.cases.some((f) => f.tasks.some((t) => t.staffId === p.id))) return 'Сотрудник занят по делу.';
+  if (s.sandbox && s.research.some((r) => r.researcherId === p.id && !['completed', 'failed'].includes(r.status))) return 'Сотрудник ведёт исследование.';
   if (p.health === 'dead') return 'Сотрудник в архиве.';
   if (p.skills.includes(n.id)) return 'Уже изучено.';
   if (p.training) return `Уже идёт курс «${nodeById(p.training.nodeId)?.label}».`;
@@ -99,7 +101,8 @@ export function promotionStatus(s: GameState, staffId: string): PromotionStatus 
   const P = C.promotion;
   const xpNeed = P.xpToNext[String(p.rank)] ?? 999;
   const opsNeed = P.opsToNext[String(p.rank)] ?? 99;
-  const ops = operationsOf(s, p.id);
+  const desk = s.sandbox ? s.log.filter((e) => ['evidence_analyzed', 'case_action', 'interrogation', 'research_completed'].includes(e.type) && e.staffIds?.includes(p.id)).length : 0;
+  const ops = operationsOf(s, p.id) + Math.floor(desk / 3);
   const slots = P.slotsByRank[String(next)] ?? 0;
   const holders = s.staff.filter((x) => x.health !== 'dead' && x.rank >= next).length;
   const fee = toCents(P.fee[String(p.rank)] ?? 0);

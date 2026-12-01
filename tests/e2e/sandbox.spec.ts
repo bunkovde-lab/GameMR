@@ -129,3 +129,21 @@ test('ordinary duty call follows a real case operation and supports patrol deleg
   await expect(page.getByTestId('card-state')).not.toHaveText('Новый');
   expect(errors).toEqual([]);
 });
+
+test('sandbox patrol and headquarters run while the first case is deferred', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc-1366' && info.project.name !== 'phone-844', 'ПК и телефон');
+  await page.goto('/');
+  await page.getByTestId('menu-sandbox').click();
+  await page.getByTestId('district-admin').dispatchEvent('click');
+  await page.getByTestId('district-patrol').click();
+  await expect(page.getByTestId('district-patrol')).toContainText('Снять местный патруль');
+  await page.getByTestId('right-panel').getByRole('button', { name: /Закрыть/ }).click();
+  await page.getByTestId('sandbox-wait').click();
+  await page.getByTestId('sandbox-wait').click();
+  await expect(page.getByTestId('clock')).toContainText('Дежурство 2');
+  await expect(page.getByTestId('sandbox-dock')).toContainText('№418');
+  await page.getByTestId('nav-directorate').click();
+  await expect(page.getByTestId('sandbox-funding')).toBeVisible();
+  await page.getByTestId('dir-tab-finance').click();
+  await expect(page.getByTestId('fin-chart')).toBeVisible();
+});

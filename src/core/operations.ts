@@ -36,8 +36,24 @@ export const OPS = opsFile as unknown as {
   stages: Record<string, Stage[]>;
 };
 
-// Дежурный вызов использует общий расчёт операции, но не сюжетные развилки чужого шаблона.
-export const stagesFor = (inc: Incident): Stage[] => inc.duty ? [] : OPS.stages[inc.templateId] ?? [];
+const CRISIS_BRIEF: Stage[] = [{
+  phase: 'Выезд Дирекции',
+  title: 'Доложите приоритет',
+  text: 'Местный наряд удерживает обстановку. На месте ждут решения, на что направить силы группы в первую очередь.',
+  options: [
+    { id: 'crisis_protect', label: 'Защитить жителей', hint: 'Безопаснее для людей и отряда, но часть угрозы может сохраниться.',
+      pDelta: 0, riskDelta: -1, minutes: 9, civil: 2, evidence: 0, result: 'Местный наряд вывел людей с участка. Группа смогла работать без толпы.' },
+    { id: 'crisis_contain', label: 'Взять ситуацию под контроль', hint: 'Выше вероятность быстро закрыть вызов, но последствия для людей труднее предсказать.',
+      pDelta: 0.12, riskDelta: 1, minutes: 5, civil: -1, evidence: 0, result: 'Группа ускорила вмешательство. Часть свидетелей отказалась разговаривать.' },
+    { id: 'crisis_trace', label: 'Установить причину', hint: 'Требует больше времени. При успехе сохранит сведения о том, почему такие вызовы повторяются.',
+      pDelta: 0.04, riskDelta: 0, minutes: 14, civil: 0, evidence: 2, result: 'Группа записала показания и собрала материалы о происхождении угрозы.' },
+  ],
+}];
+
+export const stagesFor = (inc: Incident): Stage[] => inc.duty
+  ? inc.duty.urgent ? CRISIS_BRIEF : []
+  : OPS.stages[inc.templateId] ?? [];
+
 export const homeNode = (sq: Squad) => SQUADS_DEMO.find((d) => d.id === sq.id)?.currentNodeId ?? sq.currentNodeId;
 
 /** Отряд, ждущий решения игрока (DECISION_PAUSE, ТЗ §2.2). Пока он есть, время не идёт. */
@@ -80,7 +96,7 @@ export function applyOption(s: GameState, sq: Squad, o: StageOption, stage: Stag
   op.riskDelta += o.riskDelta;
   op.civil += o.civil;
   op.evidence += o.evidence;
-  op.decisions.push({ stage: stage.phase, label: o.label, result: o.result });
+  op.decisions.push({ optionId: o.id, stage: stage.phase, label: o.label, result: o.result });
   op.stageIndex += 1;
   op.phase = 'scene';
   op.timer = Math.max(1, o.minutes);
@@ -137,14 +153,18 @@ export function resolveOperation(s: GameState, sq: Squad, inc: Incident): Operat
           const death = C.deathGivenSerious + (outcome === 'failure' ? C.deathBonusOnFailure : 0);
           // Сюжетная сложность песочницы: тяжёлые ранения без постоянной гибели. Кампания не меняется.
           const dies = s.mode === 'sandbox' ? false : roll(s) < death;
-          if (dies && rescue && m.id !== op.commanderId) { rescue = false; m.health = worse(m.health, 'critical'); }
+          if (rescue && m.id !== op.commanderId && (dies || s.mode === 'sandbox')) {
+            rescue = false;
+            m.health = worse(m.health, dies ? 'critical' : 'light_injury');
+          }
           else m.health = dies ? 'dead' : worse(m.health, 'serious_injury');
         } else {
           m.health = m.health === 'light_injury' ? 'serious_injury' : worse(m.health, 'light_injury');
         }
       }
     }
-    m.fatigue = Math.min(100, m.fatigue + OPS.fatiguePerOperation);
+    const fatigue = OPS.fatiguePerOperation - (s.sandbox && hasEffect(m, 'dispatch_fatigue') ? 3 : 0);
+    m.fatigue = Math.min(100, m.fatigue + fatigue);
     if (m.health !== 'dead') m.xp += OPS.xp[outcome];
     if (m.health !== before) casualties.push({ staffId: m.id, name: m.name, before, after: m.health });
   }
@@ -168,7 +188,8 @@ export function resolveOperation(s: GameState, sq: Squad, inc: Incident): Operat
   const d = s.districts.find((x) => x.id === inc.districtId);
   const eff = OPS.district[outcome];
   const civilScore = op.civil - (tacticById(op.tactic).civilianRisk - 1);
-  const trustDelta = eff.trust + Math.sign(civilScore);
+  const lead = s.staff.find((p) => p.id === op.commanderId);
+  const trustDelta = eff.trust + Math.sign(civilScore) + (s.sandbox && outcome === 'success' && hasEffect(lead, 'district_trust') ? 2 : 0);
   if (d) {
     d.safety = clamp(0, 100, d.safety + eff.safety);
     d.civilianTrust = clamp(0, 100, d.civilianTrust + trustDelta);

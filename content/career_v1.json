@@ -5,6 +5,15 @@
     "_note": "Очки навыков дают опыт; ранг их не даёт (ТЗ §7.1: XP и ранг не тождественны)."
   },
   "branches": {
+    "service": {
+      "label": "Городская служба",
+      "hint": "длительное дежурство, работа с источниками и доверие жителей",
+      "nodes": [
+        { "id": "service1", "tier": 1, "label": "Экономия сил", "desc": "После выезда сотрудник набирает на 3 единицы усталости меньше.", "effect": "dispatch_fatigue", "points": 1, "cost": 3, "shifts": 1, "rankMin": 1, "sandboxOnly": true },
+        { "id": "service2", "tier": 2, "label": "Ведение дел", "desc": "Сотрудник выполняет проверку улик, допросы и кабинетные действия на 20% быстрее.", "effect": "desk_speed", "points": 2, "cost": 5, "shifts": 1, "rankMin": 2, "sandboxOnly": true },
+        { "id": "service3", "tier": 3, "label": "Работа с районом", "desc": "Успешный выезд под командованием сотрудника даёт +2 к доверию жителей.", "effect": "district_trust", "points": 3, "cost": 8, "shifts": 2, "rankMin": 3, "sandboxOnly": true }
+      ]
+    },
     "command": {
       "label": "Тактическое командование",
       "hint": "координация, снижение потерь, варианты спасения",

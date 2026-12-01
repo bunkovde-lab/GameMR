@@ -1,5 +1,5 @@
 import { groupMods } from './career';
-import { forecastNarrow, researchOf } from './research';
+import { forecastNarrow, isDone, researchOf } from './research';
 import { permitBlocker } from './politics';
 import { caseTaskOf } from './selectors';
 import dispatchFile from '../../content/dispatch_v1.json';
@@ -156,7 +156,9 @@ export function forecastTerms(s: GameState, d: DispatchDraft): ForecastTerms {
   const prof = incidentProfile(inc);
   const members = d.memberIds.map((id) => s.staff.find((p) => p.id === id)).filter((p): p is Staff => !!p);
   const S = prof.requirements.map((k) => Math.max(0, ...members.map((m) => m.stats[k])));
-  const I = Math.min(R_.intelMax, prof.intel + tacticById(d.tactic).intelBonus);
+  const tips = inc.duty?.urgent && isDone(s, 'district_contacts')
+    && (s.districts.find((x) => x.id === inc.districtId)?.civilianTrust ?? 0) >= 60 ? 1 : 0;
+  const I = Math.min(R_.intelMax, prof.intel + tacticById(d.tactic).intelBonus + tips);
   const sq = s.squads.find((q) => q.id === d.squadId);
   const standing = sq ? [...sq.memberIds].sort().join() : '';
   const mods = groupMods(s, d.memberIds, d.commanderId, d.tactic, prof.tags);

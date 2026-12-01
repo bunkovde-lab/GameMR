@@ -93,7 +93,7 @@ export function Development({ game, p }: { game: GameState; p: Staff }) {
       </header>
       {p.training && <p className="cab-note">Идёт курс «{nodeById(p.training.nodeId)?.label}», ещё {p.training.shiftsLeft} смен.</p>}
       <div className="skill-tree">
-        {BRANCH_IDS.map((b) => (
+        {BRANCH_IDS.filter((b) => game.sandbox || b !== 'service').map((b) => (
           <section key={b} className="skill-branch" data-testid={`branch-${b}`} title={CAREER.branches[b].hint}>
             <header><b>{CAREER.branches[b].label}</b></header>
             <ol className="skill-path">

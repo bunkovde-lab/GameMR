@@ -158,6 +158,7 @@ function validateState(s: Record<string, unknown>): string | null {
       if (!Number.isFinite(sb[key])) return `неверное значение sandbox.${key}`;
     if (sb.city !== undefined) {
       if (!isObject(sb.city) || !Array.isArray(sb.city.patrolDistricts) || !Array.isArray(sb.city.production)
+        || (sb.city.supportedDistricts !== undefined && !Array.isArray(sb.city.supportedDistricts))
         || !isObject(sb.city.lastCalls) || !isObject(sb.city.leads) || !Number.isInteger(sb.city.settlementAt))
         return 'неверное состояние города в песочнице';
     }

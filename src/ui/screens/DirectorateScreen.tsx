@@ -11,7 +11,7 @@ import { Icon } from '../Icon';
 import { artUrl } from '../art';
 import { ProjectsTab } from './ProjectsTab';
 import { AuthorityTab, PoliticsTab } from './PoliticsTabs';
-import { sandboxDistricts, sandboxFunding, nextSettlementAt, patrolDistricts } from '../../core/sandboxCity';
+import { sandboxDistricts, sandboxFunding, nextSettlementAt, patrolDistricts, supportedDistricts, DISTRICT_SUPPORT_COST_RE } from '../../core/sandboxCity';
 import { politicsSummary } from '../../core/politics';
 
 type Tab = 'overview' | 'finance' | 'infra' | 'projects' | 'authority' | 'politics';
@@ -96,12 +96,12 @@ export function DirectorateOverview({ game, testId = 'dir-overview' }: { game: G
       </dl>
       {game.sandbox && (
         <>
-          <p data-testid="sandbox-funding">Ближайший расчёт через {nextSettlementAt(game) - game.minute} мин. Прогноз финансирования {formatRe(sandboxFunding(game))} РЕ.</p>
+          <p data-testid="sandbox-funding">Ближайший расчёт через {nextSettlementAt(game) - game.minute} мин. Прогноз финансирования {formatRe(sandboxFunding(game))} РЕ. Программы районов {supportedDistricts(game).length * DISTRICT_SUPPORT_COST_RE} РЕ.</p>
           <div className="table-scroll">
             <table className="staff-table">
-              <thead><tr><th>Район</th><th>Безопасность</th><th>Доверие</th><th>Угрозы</th><th>Патруль</th></tr></thead>
+              <thead><tr><th>Район</th><th>Безопасность</th><th>Доверие</th><th>Угрозы</th><th>Патруль</th><th>Поддержка</th></tr></thead>
               <tbody>{sandboxDistricts(game).map((d) => <tr key={d.id}><td>{d.name}</td><td>{d.safety}%</td>
-                <td>{d.civilianTrust}%</td><td>{d.threat}/100</td><td>{patrolDistricts(game).includes(d.id) ? 'Назначен' : 'Свободный режим'}</td></tr>)}</tbody>
+                <td>{d.civilianTrust}%</td><td>{d.threat}/100</td><td>{patrolDistricts(game).includes(d.id) ? 'Назначен' : '—'}</td><td>{supportedDistricts(game).includes(d.id) ? 'Включена' : '—'}</td></tr>)}</tbody>
             </table>
           </div>
         </>

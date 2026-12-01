@@ -5,9 +5,11 @@ import type { District, DistrictId, GameState, Incident } from './types';
 export const SANDBOX_CYCLE_MINUTES = 240;
 export const SANDBOX_WAIT_MINUTES = 120;
 const CITY_ALLOWANCE = 14;
-const EMERGENCY_RESERVE = 5;
+export const SANDBOX_EMERGENCY_RESERVE_RE = 5;
+export const DISTRICT_SUPPORT_COST_RE = 4;
 
 export const patrolDistricts = (s: GameState) => s.sandbox?.city?.patrolDistricts ?? [];
+export const supportedDistricts = (s: GameState) => s.sandbox?.city?.supportedDistricts ?? [];
 export const patrolSlots = (s: GameState) => s.facilities.ops;
 export const nextSettlementAt = (s: GameState) =>
   s.sandbox?.city?.settlementAt ?? (Math.floor(s.minute / SANDBOX_CYCLE_MINUTES) + 1) * SANDBOX_CYCLE_MINUTES;
@@ -32,6 +34,16 @@ export function setDistrictPatrol(s: GameState, districtId: DistrictId, enabled:
   return null;
 }
 
+export function setDistrictSupport(s: GameState, districtId: DistrictId, enabled: boolean): string | null {
+  const sb = s.sandbox;
+  if (!sb || sb.defeatReason) return 'Дирекция сейчас не может менять программы районов.';
+  if (!sb.unlockedDistricts.includes(districtId)) return 'У Дирекции пока нет полномочий в этом районе.';
+  const city = cityState(s);
+  const others = supportedDistricts(s).filter((id) => id !== districtId);
+  city.supportedDistricts = enabled ? [...others, districtId] : others;
+  return null;
+}
+
 export const limitCity = (v: number) => Math.max(0, Math.min(100, v));
 
 /** Район сам справляется с мелкими вызовами, пока местная служба располагает поддержкой жителей. */
@@ -49,16 +61,18 @@ export function districtActivity(d: District): number {
 /** Обычные службы удерживают район ограниченное время. Патруль сдерживает рост, но выезды гасят активные угрозы быстрее. */
 export const stabilizedDistricts = (s: GameState) => sandboxDistricts(s).filter((d) => d.threat < 35 && d.safety >= 55 && d.civilianTrust >= 55);
 
-export function advanceDistricts(s: GameState) {
+export function advanceDistricts(s: GameState, supported: readonly DistrictId[]) {
   const districts = sandboxDistricts(s);
   const sb = s.sandbox!;
   for (const d of districts) {
     const patrolled = patrolDistricts(s).includes(d.id);
     const stabilized = s.sandbox!.controlledDistricts.includes(d.id);
-    const growth = 4 + (d.civilianTrust < 45 ? 3 : 0) - (patrolled ? 5 : 0) - (stabilized ? 2 : 0);
+    const funded = supported.includes(d.id);
+    const growth = 4 + (d.civilianTrust < 45 ? 3 : 0) - (patrolled ? 5 : 0) - (stabilized ? 2 : 0) - (funded ? 4 : 0);
+    if (funded) d.civilianTrust = limitCity(d.civilianTrust + 4);
     d.threat = limitCity(d.threat + growth);
     if (d.threat >= 60) d.safety = limitCity(d.safety - 3);
-    else if (patrolled) d.safety = limitCity(d.safety + 2);
+    else if (patrolled || funded) d.safety = limitCity(d.safety + 2);
   }
   const overwhelmed = districts.filter((d) => d.threat >= 75 && d.safety < 50).length;
   if (overwhelmed) {
@@ -75,6 +89,6 @@ export function sandboxFunding(s: GameState): number {
   const regular = toCents(CITY_ALLOWANCE + districtGrant);
   const inactiveCap = Math.max(upkeep, upkeep + toCents(20) - s.economy.balance);
   const grant = attended ? regular : Math.min(regular, inactiveCap);
-  const reserve = upkeep + toCents(EMERGENCY_RESERVE) - s.economy.balance;
+  const reserve = upkeep + toCents(SANDBOX_EMERGENCY_RESERVE_RE) - s.economy.balance;
   return Math.max(grant, reserve);
 }

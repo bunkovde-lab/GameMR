@@ -9,7 +9,7 @@ import {
 import { ROLE_LABEL } from './content';
 import { RESEARCH, advanceResearch, fabricateBlocker, isRunning, makeProject, projectDef, refreshResearch, startBlocker } from './research';
 import {
-  SUBSIDY, advanceConstruction, courseShiftsCut, earlyWarning, facilityDef, makeBuild, refreshQueue, repairEquipment, upgradeBlocker, upkeepPerShift,
+  SUBSIDY, advanceConstruction, courseShiftsCut, earlyWarning, facilityDef, makeBuild, refreshQueue, repairEquipment, reserved, upgradeBlocker, upkeepPerShift,
 } from './facilities';
 import {
   RANK_NAMES, advanceTraining, applyOperationToRelations, courseBlocker, hasEffect, nodeById, organBlocker, organById, promotionStatus, salaryStep,
@@ -35,7 +35,7 @@ import {
   expireDutyIncident, expireSandboxIncident, ignoreDutyIncident, openDistrictFollowUp, resolveSandboxOperation, startSandboxFieldAction,
 } from './sandbox';
 import { DEPLOYED, aliveStaff, citySafety, isOpen } from './selectors';
-import { advanceDistricts, cityState, nextSettlementAt, SANDBOX_CYCLE_MINUTES, SANDBOX_WAIT_MINUTES, sandboxFunding, setDistrictPatrol } from './sandboxCity';
+import { advanceDistricts, cityState, DISTRICT_SUPPORT_COST_RE, nextSettlementAt, SANDBOX_CYCLE_MINUTES, SANDBOX_EMERGENCY_RESERVE_RE, SANDBOX_WAIT_MINUTES, sandboxFunding, setDistrictPatrol, setDistrictSupport, supportedDistricts } from './sandboxCity';
 import type { Command, CommandResult, GameState, Incident, Squad, Transaction, TransactionKind } from './types';
 
 /**
@@ -112,6 +112,10 @@ export function reduce(state: GameState, command: Command): CommandResult {
       city.production = city.production.filter((id) => id !== project.id);
       if (command.enabled) city.production.push(project.id);
       return { ok: true, state: s };
+    }
+    case 'SET_DISTRICT_SUPPORT': {
+      const why = setDistrictSupport(s, command.districtId, command.enabled);
+      return why ? reject(why) : { ok: true, state: s };
     }
     case 'SET_DISTRICT_PATROL': {
       const why = setDistrictPatrol(s, command.districtId, command.enabled);
@@ -950,15 +954,21 @@ function settleSandboxShift(s: GameState) {
   const upkeep = upkeepPerShift(s);
   if (upkeep) post(s, 'upkeep', -upkeep, 'Содержание штаба');
   checkDeals(s, (a, n) => post(s, 'deal', a, n), (t, x) => log(s, t, x));
+  const supportCost = toCents(DISTRICT_SUPPORT_COST_RE);
+  const available = Math.max(0, s.economy.balance - reserved(s) - toCents(SANDBOX_EMERGENCY_RESERVE_RE));
+  const programs = supportedDistricts(s);
+  const funded = programs.slice(0, Math.floor(available / supportCost));
+  for (const id of funded) post(s, 'upkeep', -supportCost, `Поддержка района: ${districtById(id)?.name ?? id}`);
+  if (funded.length < programs.length) log(s, 'sandbox_support_blocked', 'Часть районных программ пропустила расчёт: свободных денег не хватило.');
   recordShift(s, opening);
 
   s.shift += 1;
   cityState(s).settlementAt = s.minute + SANDBOX_CYCLE_MINUTES;
-  advanceDistricts(s);
+  advanceDistricts(s, funded);
   advanceBase(s);
   for (const id of cityState(s).production) {
     const batch = projectDef(id)?.fabricate;
-    if (!batch || s.economy.balance < toCents(batch.cost + 5) || fabricateBlocker(s, id)) continue;
+    if (!batch || s.economy.balance < toCents(batch.cost + SANDBOX_EMERGENCY_RESERVE_RE) || fabricateBlocker(s, id)) continue;
     const units = s.equipment.filter((e) => e.typeId === batch.typeId && e.state !== 'consumed').length;
     if (units < batch.units) fabricate(s, id);
   }

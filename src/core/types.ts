@@ -295,6 +295,7 @@ export interface SandboxCityState {
   settlementAt: number;
   lastCalls: Partial<Record<DistrictId, string>>;
   production: string[];
+  supportedDistricts?: DistrictId[];
   leads: Partial<Record<DistrictId, { sourceId: string; until: number }>>;
 }
 
@@ -634,6 +635,7 @@ export type Command =
   | { type: 'CONCLUDE_CASE'; caseId: string; conclusionId: string; hypothesisId?: string }
   | { type: 'OPEN_DISTRICT_FOLLOW_UP'; districtId: DistrictId }
   | { type: 'SET_SANDBOX_PRODUCTION'; projectId: string; enabled: boolean }
+  | { type: 'SET_DISTRICT_SUPPORT'; districtId: DistrictId; enabled: boolean }
   | { type: 'SET_DISTRICT_PATROL'; districtId: DistrictId; enabled: boolean }
   | { type: 'WAIT_SANDBOX' }
   | { type: 'BUY_SANDBOX_SQUAD' }

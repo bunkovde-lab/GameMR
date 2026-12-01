@@ -50,6 +50,10 @@ function run(seed: number, strategy: Strategy, days: number) {
       if (current && next && next.id !== current.id && next.threat - current.threat >= 16)
         send({ type: 'SET_DISTRICT_PATROL', districtId: current.id, enabled: false });
       if (next) send({ type: 'SET_DISTRICT_PATROL', districtId: next.id, enabled: true });
+      const support = game.sandbox!.city?.supportedDistricts ?? [];
+      const targets = candidates.filter((d) => d.threat >= 18 || support.includes(d.id)).slice(0, game.economy.balance >= 6500 ? 3 : game.economy.balance >= 2800 ? 1 : 0);
+      for (const id of support) if (!targets.some((d) => d.id === id)) send({ type: 'SET_DISTRICT_SUPPORT', districtId: id, enabled: false });
+      for (const d of targets) if (!support.includes(d.id)) send({ type: 'SET_DISTRICT_SUPPORT', districtId: d.id, enabled: true });
       for (const d of candidates) {
         if (game.sandbox!.city?.leads[d.id]) send({ type: 'OPEN_DISTRICT_FOLLOW_UP', districtId: d.id });
       }

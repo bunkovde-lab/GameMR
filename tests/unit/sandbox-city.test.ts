@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxState, advanceSandboxMinute, resolveSandboxOperation } from '../../src/core/sandbox';
-import { SANDBOX_CYCLE_MINUTES, canPatrolResolve } from '../../src/core/sandboxCity';
+import { DISTRICT_SUPPORT_COST_RE, SANDBOX_CYCLE_MINUTES, canPatrolResolve } from '../../src/core/sandboxCity';
 import { reduce } from '../../src/core/reduce';
 import { parseSave, toSaveFile } from '../../src/persistence/saveFormat';
 import type { Incident, OperationReport } from '../../src/core/types';
@@ -45,6 +45,19 @@ describe('continuous city sandbox', () => {
       state.minute += 1;
     }
     throw new Error('Patrol did not receive an eligible call');
+  });
+
+  it('funds recurring neighbourhood support without spending the dispatch reserve', () => {
+    const initial = createSandboxState();
+    const base = initial.districts.find((d) => d.id === 'admin')!;
+    const funded = tick(ok(initial, { type: 'SET_DISTRICT_SUPPORT', districtId: 'admin', enabled: true }), SANDBOX_CYCLE_MINUTES);
+    const district = funded.districts.find((d) => d.id === 'admin')!;
+    expect(district.civilianTrust).toBe(base.civilianTrust + 4);
+    expect(funded.economy.ledger.some((t) => t.amount === -DISTRICT_SUPPORT_COST_RE * 100 && t.note.includes('Поддержка района'))).toBe(true);
+    const spent = { ...initial, economy: { ...initial.economy, balance: 0 } };
+    const reserve = tick(ok(spent, { type: 'SET_DISTRICT_SUPPORT', districtId: 'admin', enabled: true }), SANDBOX_CYCLE_MINUTES);
+    expect(reserve.economy.balance).toBeGreaterThanOrEqual(500);
+    expect(reserve.economy.ledger.some((t) => t.note.includes('Поддержка района'))).toBe(false);
   });
 
   it('can turn evidence from an urgent call into an optional district operation', () => {

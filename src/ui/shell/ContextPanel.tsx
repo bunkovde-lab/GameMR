@@ -1,4 +1,4 @@
-import { patrolDistricts, patrolSlots, stabilizedDistricts } from '../../core/sandboxCity';
+import { DISTRICT_SUPPORT_COST_RE, patrolDistricts, patrolSlots, stabilizedDistricts, supportedDistricts } from '../../core/sandboxCity';
 import { dispatchBlocker } from '../../core/reduce';
 import { DISPATCH_RULES, forecastWord, incidentProfile, tacticById } from '../../core/dispatch';
 import { buildRoute, etaMinutes } from '../../core/map/graph';
@@ -171,6 +171,7 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
   const controlled = !!game.sandbox && stabilizedDistricts(game).some((zone) => zone.id === d.id);
   const patrols = patrolDistricts(game);
   const assigned = patrols.includes(d.id);
+  const supported = supportedDistricts(game).includes(d.id);
   const allBusy = patrols.length >= patrolSlots(game);
   const lead = game.sandbox?.city?.leads[d.id];
   const source = lead && game.incidents.find((i) => i.id === lead.sourceId);
@@ -196,6 +197,11 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
             : assigned && (d.civilianTrust < 45 || d.threat >= 65)
               ? 'Патруль сдерживает рост угроз. При нынешней обстановке вызовы передаются Дирекции.'
               : 'Наряд сдерживает рост угроз и сам разбирает мелкие вызовы при доверии от 45 и угрозах ниже 65.'}</p>
+          <button className="btn wide" data-testid="district-support" aria-pressed={supported}
+            onClick={() => dispatch({ type: 'SET_DISTRICT_SUPPORT', districtId: d.id, enabled: !supported })}>
+            {supported ? 'Остановить поддержку' : `Поддержать район · ${DISTRICT_SUPPORT_COST_RE} РЕ за дежурство`}
+          </button>
+          <p className="hint">Работа с жителями повышает доверие и сдерживает угрозы. При нехватке денег программа пропускает расчёт.</p>
         </section>
       )}
       {!locked && lead && source && lead.until > game.minute && (

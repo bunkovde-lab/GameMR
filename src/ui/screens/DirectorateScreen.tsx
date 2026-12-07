@@ -220,16 +220,19 @@ function Infrastructure({ game }: { game: GameState }) {
         {FACILITIES.map((fd) => {
           const lv = levelDef(game, fd.id);
           const next = nextLevelDef(game, fd.id);
+          const art = artUrl(lv.art ?? `facility_${fd.id}`);
+          const nextArt = next?.art ? artUrl(next.art) : undefined;
           const queued = game.construction.some((b) => b.facilityId === fd.id);
           const why = queued ? null : upgradeBlocker(game, fd.id);
           return (
             <article key={fd.id} className="sq-card facility" data-testid={`facility-${fd.id}`}>
-              {artUrl(`facility_${fd.id}`) && <div className="fac-art" role="img" aria-label={fd.label} style={{ backgroundImage: `url(${artUrl(`facility_${fd.id}`)})` }} data-testid={`fac-art-${fd.id}`} />}
+              {art && <div className="fac-art" role="img" aria-label={fd.label} style={{ backgroundImage: `url(${art})` }} data-testid={`fac-art-${fd.id}`} />}
               <header><b>{fd.label}</b><small>ур. {game.facilities[fd.id]}</small></header>
               <p className="fac-now">{lv.gives}</p>
               <small className="muted">Содержание: {lv.upkeep ? `${lv.upkeep} РЕ/смена` : 'входит в базовое финансирование'}</small>
               {next ? (
                 <>
+                  {nextArt && <img className="facility-upgrade-art" src={nextArt} alt="" data-testid={`upgrade-art-${fd.id}`} />}
                   <small className="muted">Ур. {next.level}: {next.gives} Содержание {next.upkeep} РЕ/смена.</small>
                   <button className="btn" disabled={queued || !!why} onClick={() => dispatch({ type: 'QUEUE_UPGRADE', facilityId: fd.id })} data-testid={`upgrade-${fd.id}`}>
                     {queued ? 'В очереди' : `Улучшить · ${next.cost} РЕ · ${next.shifts} смен.`}

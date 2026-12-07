@@ -90,6 +90,11 @@
     "Эса Брин",
     "Каэль Норт"
   ],
+  "sandboxRecruits": [
+    { "id": "sena_veyr", "name": "Сена Вейр", "role": "analyst", "art": "recruit_sena_veyr", "fee": 15, "stats": { "reaction": 2, "analysis": 5, "control": 3, "resilience": 2, "authority": 2 } },
+    { "id": "taren_ross", "name": "Тарен Росс", "role": "lovchiy", "art": "recruit_taren_ross", "fee": 19, "stats": { "reaction": 5, "analysis": 2, "control": 4, "resilience": 3, "authority": 3 } },
+    { "id": "lias_den", "name": "Лиас Дэн", "role": "biocriminalist", "art": "recruit_lias_den", "fee": 16, "stats": { "reaction": 2, "analysis": 4, "control": 3, "resilience": 4, "authority": 2 } }
+  ],
   "medical": {
     "beds": 2,
     "capsules": 1,

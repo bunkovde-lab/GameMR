@@ -1,4 +1,5 @@
 import staffRules from '../../content/staff_v1.json';
+import { artUrl } from './art';
 import type { HealthState } from '../core/types';
 
 /**
@@ -43,7 +44,8 @@ const FULL = { ...byId(fulls), ...npcById(npcFulls) };
 const FACE_BY_NAME = byName(candFaces);
 const FULL_BY_NAME = byName(candFulls);
 
-export const hasPortrait = (staffId: string, name = '') => staffId in FACE || name in FACE_BY_NAME;
+const SANDBOX_FACES = Object.fromEntries(staffRules.sandboxRecruits.map((recruit) => [recruit.name, artUrl(recruit.art)]));
+export const hasPortrait = (staffId: string, name = '') => !!SANDBOX_FACES[name] || staffId in FACE || name in FACE_BY_NAME;
 
 const INJURED: HealthState[] = ['light_injury', 'serious_injury', 'critical'];
 const MARK: Partial<Record<HealthState, string>> = {
@@ -51,7 +53,7 @@ const MARK: Partial<Record<HealthState, string>> = {
 };
 
 export function Portrait({ id, name, health = 'healthy', size = 'sm' }: { id: string; name: string; health?: HealthState; size?: 'xs' | 'sm' | 'lg' }) {
-  const src = size === 'lg' ? FULL[id] ?? FULL_BY_NAME[name] : FACE[id] ?? FACE_BY_NAME[name];
+  const src = SANDBOX_FACES[name] ?? (size === 'lg' ? FULL_BY_NAME[name] ?? FULL[id] : FACE_BY_NAME[name] ?? FACE[id]);
   const cls = `portrait ${size}${health === 'dead' ? ' dead' : ''}${health === 'missing' ? ' missing' : ''}${INJURED.includes(health) ? ' injured' : ''}`;
   const mark = size !== 'xs' ? MARK[health] : undefined;
   return (

@@ -223,6 +223,7 @@ export interface DutyIncidentLink {
   urgent: boolean;
   rewardRe: number;
   followUp?: boolean;
+  art?: string;
 }
 
 export interface SandboxDutyState {
@@ -296,6 +297,7 @@ export interface SandboxCityState {
   lastCalls: Partial<Record<DistrictId, string>>;
   production: string[];
   supportedDistricts?: DistrictId[];
+  seriesQuietUntil?: Partial<Record<DistrictId, number>>;
   leads: Partial<Record<DistrictId, { sourceId: string; until: number }>>;
 }
 
@@ -535,6 +537,12 @@ export interface ShiftReport {
   operations: { success: number; partial: number; failure: number };
   injured: number;
   killed: number;
+  sandboxSummary?: {
+    patrolCalls: number;
+    missedCalls: number;
+    pressure: { districtId: DistrictId; level: number; delta: number }[];
+    completed: string[];
+  };
 }
 
 export interface GameState {

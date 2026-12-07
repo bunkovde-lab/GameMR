@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { caseDef } from '../../core/investigations';
 import { nextSandboxDistrict, sandboxSquadBlocker, SANDBOX_RULES } from '../../core/sandbox';
 import { nextSettlementAt, patrolDistricts, patrolSlots, stabilizedDistricts } from '../../core/sandboxCity';
 import { formatRe } from '../../core/selectors';
-import type { GameState } from '../../core/types';
 import { dispatch } from '../../store';
 import { Icon } from '../Icon';
+import { SandboxBriefing } from './SandboxBriefing';
 
 /** Статус сценария, покупка слота, статистика и прогрессия — без кампанских целей. */
-export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase: () => void }) {
+export function SandboxDock({ onOpenCase, ...briefing }: Omit<ComponentProps<typeof SandboxBriefing>, 'onDone'> & { onOpenCase: () => void }) {
+  const { game } = briefing;
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'status' | 'stats' | 'records'>('status');
+  const [tab, setTab] = useState<'briefing' | 'status' | 'stats' | 'records'>('briefing');
   const sb = game.sandbox!;
   const active = sb.rewardedCases.includes(sb.activeCaseId) ? undefined : caseDef(sb.activeCaseId);
   const cost = SANDBOX_RULES.squadSlotCostRe * 100;
@@ -28,12 +29,13 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
   return (
     <div className={`goals-dock sandbox-dock${open ? ' open' : ''}`} data-testid="sandbox-dock">
       <button className="btn goals-toggle" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="sandbox-dock-toggle">
-        <Icon name="shield" /><span className="label">Город{active ? ` · №${active.number}` : ''}</span><span className="chev">{open ? '−' : '+'}</span>
+        <Icon name="shield" /><span className="label">Сводка{active ? ` · №${active.number}` : ''}</span><span className="chev">{open ? '−' : '+'}</span>
       </button>
       {open && (
         <section className="panel goals-panel" aria-label="Состояние песочницы">
           <div className="panel-body">
-            <div className="dock-tabs" role="tablist">
+            <div className="dock-tabs" role="tablist" aria-label="Сводка Дирекции">
+              <button className={`dock-tab${tab === 'briefing' ? ' active' : ''}`} onClick={() => setTab('briefing')} role="tab" aria-selected={tab === 'briefing'}>Сводка</button>
               <button className={`dock-tab${tab === 'status' ? ' active' : ''}`} onClick={() => setTab('status')} role="tab" aria-selected={tab === 'status'}>Статус</button>
               <button className={`dock-tab${tab === 'stats' ? ' active' : ''}`} onClick={() => setTab('stats')} role="tab" aria-selected={tab === 'stats'}>Статистика</button>
               {records.length > 0 && (
@@ -41,6 +43,7 @@ export function SandboxDock({ game, onOpenCase }: { game: GameState; onOpenCase:
               )}
             </div>
 
+            {tab === 'briefing' && <SandboxBriefing {...briefing} onDone={() => setOpen(false)} />}
             {tab === 'status' && (
               <>
                 <h3 className="section-title">{active ? 'Активное дело' : 'Сюжетный эпизод завершён'}</h3>

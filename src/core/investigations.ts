@@ -344,7 +344,7 @@ export function interrogationBlocker(s: GameState, caseId: string, personId: str
 
 export function startInterrogation(s: GameState, caseId: string, personId: string, lineId: string, staffId: string): CaseTask {
   const f = caseFile(s, caseId)!;
-  const t: CaseTask = { kind: 'interrogate', target: personId, lineId, staffId, doneAt: absMinute(s) + deskDuration(s, CASE_RULES.interrogation.minutes, staffId) };
+  const t: CaseTask = { kind: 'interrogate', target: personId, lineId, staffId, doneAt: absMinute(s) + deskDuration(s, CASE_RULES.interrogation.minutes - (s.sandbox && s.facilities.detention >= 2 ? 15 : 0), staffId) };
   f.tasks.push(t);
   return t;
 }

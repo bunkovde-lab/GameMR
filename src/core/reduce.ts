@@ -948,6 +948,8 @@ function recordShift(s: GameState, opening: number) {
 
 /** Дежурство продолжается без экранов начала смены. По графику работают общие мощности Дирекции. */
 function settleSandboxShift(s: GameState) {
+  const previous = s.reports.at(-1)?.sandboxSummary;
+  const oldPressure = new Map(previous?.pressure.map((item) => [item.districtId, item.level]) ?? []);
   const opening = s.economy.balance - s.economy.ledger.filter((t) => t.shift === s.shift).reduce((sum, t) => sum + t.amount, 0);
   post(s, 'funding', sandboxFunding(s), 'Финансирование дежурства');
   post(s, 'salary', -aliveStaff(s).reduce((sum, p) => sum + p.salary, 0), 'Жалование');
@@ -960,6 +962,13 @@ function settleSandboxShift(s: GameState) {
   const funded = programs.slice(0, Math.floor(available / supportCost));
   for (const id of funded) post(s, 'upkeep', -supportCost, `Поддержка района: ${districtById(id)?.name ?? id}`);
   if (funded.length < programs.length) log(s, 'sandbox_support_blocked', 'Часть районных программ пропустила расчёт: свободных денег не хватило.');
+  const basicSupply = s.equipment.find((item) => item.typeId === 'sedative' && item.state === 'consumed');
+  if (s.facilities.tech >= 3 && basicSupply && s.economy.balance - reserved(s) >= toCents(1 + SANDBOX_EMERGENCY_RESERVE_RE)) {
+    post(s, 'fabrication', -toCents(1), 'Мастерская пополнила комплект седативных зарядов');
+    basicSupply.state = 'available';
+    basicSupply.squadId = null;
+    log(s, 'equipment_restocked', 'Мастерская пополнила комплект седативных зарядов.');
+  }
   recordShift(s, opening);
 
   s.shift += 1;
@@ -976,6 +985,17 @@ function settleSandboxShift(s: GameState) {
   for (const p of s.staff) if (p.adaptation > 0) p.adaptation -= 1;
   refreshCandidates(s);
   log(s, 'sandbox_settled', `Дежурство ${s.shift - 1} завершено. Финансы и работы штаба пересчитаны.`);
+  const summary = s.reports.at(-1)!;
+  const notes = s.log.filter((e) => e.shift === summary.shift);
+  summary.sandboxSummary = {
+    patrolCalls: notes.filter((e) => e.type === 'duty_delegated').length,
+    missedCalls: notes.filter((e) => ['duty_expired', 'duty_ignored'].includes(e.type)).length,
+    pressure: s.districts.filter((d) => s.sandbox!.unlockedDistricts.includes(d.id)).map((d) => ({
+      districtId: d.id, level: d.threat, delta: d.threat - (oldPressure.get(d.id) ?? d.threat),
+    })),
+    completed: s.log.filter((e) => (e.shift === s.shift && ['construction_done', 'research_completed', 'course_finished'].includes(e.type))
+      || (e.shift === summary.shift && ['equipment_restocked', 'staff_recovered'].includes(e.type))).map((e) => e.text),
+  };
   checkSandboxDefeat(s);
 }
 

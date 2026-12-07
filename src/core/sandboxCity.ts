@@ -49,7 +49,7 @@ export const limitCity = (v: number) => Math.max(0, Math.min(100, v));
 /** Район сам справляется с мелкими вызовами, пока местная служба располагает поддержкой жителей. */
 export function canPatrolResolve(s: GameState, inc: Incident): boolean {
   const district = s.districts.find((d) => d.id === inc.districtId);
-  return !!inc.duty && !inc.duty.urgent && inc.severity === 'low'
+  return !!inc.duty && !inc.duty.urgent && !inc.duty.followUp && inc.severity === 'low'
     && patrolDistricts(s).includes(inc.districtId)
     && !!district && district.civilianTrust >= 45 && district.threat < 65;
 }
@@ -68,7 +68,8 @@ export function advanceDistricts(s: GameState, supported: readonly DistrictId[])
     const patrolled = patrolDistricts(s).includes(d.id);
     const stabilized = s.sandbox!.controlledDistricts.includes(d.id);
     const funded = supported.includes(d.id);
-    const growth = 4 + (d.civilianTrust < 45 ? 3 : 0) - (patrolled ? 5 : 0) - (stabilized ? 2 : 0) - (funded ? 4 : 0);
+    const quiet = (s.sandbox?.city?.seriesQuietUntil?.[d.id] ?? 0) > s.minute;
+    const growth = 4 + (d.civilianTrust < 45 ? 3 : 0) - (quiet ? 3 : 0) - (patrolled ? 5 : 0) - (stabilized ? 2 : 0) - (funded ? 4 : 0);
     if (funded) d.civilianTrust = limitCity(d.civilianTrust + 4);
     d.threat = limitCity(d.threat + growth);
     if (d.threat >= 60) d.safety = limitCity(d.safety - 3);

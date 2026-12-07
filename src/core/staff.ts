@@ -27,6 +27,7 @@ export const STAFF_RULES = staffFile as unknown as {
   politicalFlagChance: number;
   houses: string[];
   names: string[];
+  sandboxRecruits: { id: string; name: string; role: StaffRole; art: string; fee: number; stats: Stats }[];
   medical: { beds: number; capsules: number; baseCost: Partial<Record<HealthState, number>>; plans: Record<MedicalPlanId, PlanDef>; returnFatigue: number };
 };
 export const PLANS = STAFF_RULES.medical.plans;
@@ -174,8 +175,19 @@ function makeCandidate(s: GameState, role: StaffRole): Candidate {
 export function refreshCandidates(s: GameState) {
   const open = vacancies(s);
   s.candidates = s.candidates.filter((c) => open[c.role] > 0);
+  if (s.sandbox && s.shift >= 2) {
+    for (const def of STAFF_RULES.sandboxRecruits) {
+      if (!open[def.role] || s.staff.some((p) => p.name === def.name) || s.candidates.some((c) => c.name === def.name)) continue;
+      const dossier = Object.fromEntries(STAT_KEYS.map((key) => [key, 'verified'])) as Candidate['dossier'];
+      s.candidates.unshift({
+        id: def.id, name: def.name, role: def.role, stats: { ...def.stats }, reported: { ...def.stats }, dossier,
+        rank: 2, hireCost: toCents(def.fee), salary: toCents(STAFF_RULES.salaryByRole[def.role]),
+        adaptation: 1, patron: null, patronKnown: true, check: 'done',
+      });
+    }
+  }
   for (const r of ROLES) {
-    if (open[r] <= 0 || s.candidates.some((c) => c.role === r)) continue;
+    if (open[r] <= 0 || s.candidates.some((c) => c.role === r && !STAFF_RULES.sandboxRecruits.some((d) => d.id === c.id))) continue;
     for (let i = 0; i < candidatesPerVacancy(s); i++) s.candidates.push(makeCandidate(s, r));
   }
 }

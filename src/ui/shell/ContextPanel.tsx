@@ -1,3 +1,4 @@
+import { SandboxQuickDispatch } from './SandboxBriefing';
 import { DISTRICT_SUPPORT_COST_RE, patrolDistricts, patrolSlots, stabilizedDistricts, supportedDistricts } from '../../core/sandboxCity';
 import { dispatchBlocker } from '../../core/reduce';
 import { DISPATCH_RULES, forecastWord, incidentProfile, tacticById } from '../../core/dispatch';
@@ -120,9 +121,9 @@ function IncidentCard({ game, id, onPreview, onSelect, onOpenDispatch, onOpenCas
       )}
       {inc.duty && canSend && (
         <div className="duty-actions" data-testid="duty-actions">
-          <button className="btn wide" onClick={() => dispatch({ type: 'DELEGATE_DUTY_INCIDENT', incidentId: inc.id })} data-testid="delegate-duty">
+          {!inc.duty.followUp && <button className="btn wide" onClick={() => dispatch({ type: 'DELEGATE_DUTY_INCIDENT', incidentId: inc.id })} data-testid="delegate-duty">
             <Icon name="users" /> Передать дежурному наряду
-          </button>
+          </button>}
           <button className="btn wide danger" onClick={() => dispatch({ type: 'IGNORE_DUTY_INCIDENT', incidentId: inc.id })} data-testid="ignore-duty">
             Не вмешиваться
           </button>
@@ -130,6 +131,7 @@ function IncidentCard({ game, id, onPreview, onSelect, onOpenDispatch, onOpenCas
       )}
       {canSend && (
         <>
+          {game.sandbox && <SandboxQuickDispatch game={game} incident={inc} />}
           <button className="btn primary wide" disabled={game.phase !== 'ACTIVE'} onClick={() => onOpenDispatch(inc.id, null)} data-testid="open-dispatch">
             <Icon name="users" /> Подобрать отряд
           </button>
@@ -214,6 +216,8 @@ function DistrictCard({ game, id, onSelect }: { game: GameState; id: string; onS
           </button>
         </section>
       )}
+      {(game.sandbox?.city?.seriesQuietUntil?.[d.id] ?? 0) > game.minute &&
+        <p className="good">Источник серии закрыт · передышка {game.sandbox!.city!.seriesQuietUntil![d.id]! - game.minute} мин.</p>}
       <h4 className="section-title">Открытые вызовы · {incidents.length}</h4>
       <ul className="plain-list">
         {incidents.map((i) => (

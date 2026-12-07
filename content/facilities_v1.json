@@ -23,11 +23,13 @@
       { "level": 2, "upkeep": 1, "cost": 12, "shifts": 2, "gives": "4 кандидата на вакансию.", "effect": { "candidates": 4 } }
     ] },
     { "id": "detention", "label": "Изолятор и допросы", "levels": [
-      { "level": 1, "upkeep": 0, "gives": "2 камеры. Допросы появятся в расследованиях (W9)." }
+      { "level": 1, "upkeep": 0, "gives": "2 камеры для содержания и работы со свидетелями." },
+      { "level": 2, "sandboxOnly": true, "art": "facility_witness_suite", "upkeep": 1, "cost": 16, "shifts": 2, "gives": "Зал защищённых показаний. Допрос занимает на 15 минут меньше." }
     ], "lockedNote": "Улучшение откроется вместе с расследованиями (W9)." },
     { "id": "tech", "label": "Технический сектор", "levels": [
       { "level": 1, "upkeep": 0, "gives": "Ремонт 1 повреждённой единицы снаряжения за смену.", "effect": { "repairs": 1 } },
-      { "level": 2, "upkeep": 1, "cost": 14, "shifts": 2, "gives": "Ремонт 2 единиц за смену, вторая монтажная бригада.", "effect": { "repairs": 2, "buildSlots": 1 } }
+      { "level": 2, "upkeep": 1, "cost": 14, "shifts": 2, "gives": "Ремонт 2 единиц за смену, вторая монтажная бригада.", "effect": { "repairs": 2, "buildSlots": 1 } },
+      { "level": 3, "sandboxOnly": true, "art": "facility_field_supply", "upkeep": 1, "cost": 22, "shifts": 3, "gives": "Мастерская снабжения. Восстанавливает до 3 повреждённых единиц. При свободных средствах пополняет один израсходованный комплект седативных зарядов за 1 РЕ.", "effect": { "repairs": 3, "buildSlots": 1 } }
     ] },
     { "id": "training", "label": "Учебный центр", "levels": [
       { "level": 1, "upkeep": 0, "gives": "Курсы по обычному сроку." },

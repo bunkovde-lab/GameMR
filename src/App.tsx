@@ -147,7 +147,13 @@ export function App() {
             onSelect={select}
           />
           {onMap && (game.sandbox
-            ? <SandboxDock game={game} onOpenCase={() => uiDispatch({ type: 'OPEN_VIEW', view: 'investigations', caseId: game.sandbox!.activeCaseId })} />
+            ? <SandboxDock game={game}
+              onIncident={openIncident}
+              onDistrict={(id) => select({ kind: 'district', id })}
+              onPlan={(incidentId) => setDispatchFor({ incidentId, squadId: null })}
+              onDirectorate={() => uiDispatch({ type: 'OPEN_VIEW', view: 'directorate' })}
+              onStaff={() => uiDispatch({ type: 'OPEN_VIEW', view: 'staff' })}
+              onOpenCase={() => uiDispatch({ type: 'OPEN_VIEW', view: 'investigations', caseId: game.sandbox!.activeCaseId })} />
             : <GoalsDock game={game} onOpenDirectorate={() => uiDispatch({ type: 'OPEN_VIEW', view: 'directorate' })} />)}
           {onMap && ui.rightPanelOpen && ui.selection && (
             <ContextPanel

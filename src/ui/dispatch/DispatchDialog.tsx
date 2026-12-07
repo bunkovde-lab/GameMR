@@ -1,3 +1,5 @@
+import { formationDraft, SANDBOX_FORMATIONS } from '../../core/sandboxDispatch';
+import { artUrl } from '../art';
 import { houseText, lateKind, publicAftermath, templateOf } from '../../core/events';
 import { isOpen } from '../../core/selectors';
 import { INCIDENT_STATE_LABEL, SEVERITY_LABEL } from '../labels';
@@ -188,6 +190,27 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
               );
             })}
           </ul>
+
+          {game.sandbox && draft && (
+            <details className="dispatch-formations">
+              <summary>Собрать группу под задачу</summary>
+              <div className="formation-grid">
+                {SANDBOX_FORMATIONS.map((formation) => {
+                  const proposed = formationDraft(game, draft.squadId, inc.id, formation);
+                  const names = proposed?.memberIds.map(nameOf).join(', ');
+                  return (
+                    <button key={formation.id} className="btn formation-option" disabled={!proposed} data-testid={`formation-${formation.id}`}
+                      onClick={() => { setDraft(proposed); setMode('manual'); }}>
+                      <img src={artUrl(formation.art)} alt="" />
+                      <b>{formation.label}</b>
+                      <small>{formation.note}</small>
+                      <small>{names ?? 'Нет подходящего состава или разрешения'}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            </details>
+          )}
 
           {mode === 'manual' && draft && (
             <>

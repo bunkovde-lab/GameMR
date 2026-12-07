@@ -1,4 +1,8 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { advanceSandboxMinute, createSandboxState } from '../../../src/core/sandbox';
+import { cityState } from '../../../src/core/sandboxCity';
+import { refreshCandidates } from '../../../src/core/staff';
+import { seedRng } from '../../../src/core/rng';
 import { createInitialState } from '../../../src/core/state';
 import { reduce } from '../../../src/core/reduce';
 import { caseDef, caseFile, openCaseFromReport } from '../../../src/core/investigations';
@@ -120,4 +124,19 @@ save('city_night', cityAt(2, 630)); // 18:30 — ночь
   const wet = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11].find((n) => weatherForShift(seed, n).kind !== 'clear') ?? 4;
   const w = weatherForShift(seed, wet);
   save('city_rain', cityAt(wet, Math.round((w.from + w.to) / 2)));
+}
+
+
+// Вторая смена песочницы: новый вызов, вакансия аналитика и два доступных улучшения.
+{
+  const game = createSandboxState();
+  game.shift = 2;
+  game.minute = 250;
+  game.rng = seedRng(4);
+  game.sandbox!.duty.nextAt = game.minute;
+  cityState(game).settlementAt = 480;
+  game.facilities.tech = 2;
+  advanceSandboxMinute(game);
+  refreshCandidates(game);
+  save('sandbox_operations', game);
 }

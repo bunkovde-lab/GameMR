@@ -346,11 +346,12 @@ function advanceDuty(s: GameState) {
     return;
   }
   const city = cityState(s);
-  const available = DATA.duty.templates.filter((d) => sb.unlockedDistricts.includes(d.districtId) && !active.some((i) => i.title === d.title));
+  const available = DATA.duty.templates.filter((d) => sb.unlockedDistricts.includes(d.districtId) && s.shift >= (d.minShift ?? 1) && !active.some((i) => i.title === d.title));
   const fresh = available.filter((d) => city.lastCalls[d.districtId] !== d.title);
   const pool = (fresh.length ? fresh : available).flatMap((d) => {
     const district = s.districts.find((x) => x.id === d.districtId)!;
-    return Array.from({ length: districtActivity(district) }, () => d);
+    const quiet = (city.seriesQuietUntil?.[district.id] ?? 0) > s.minute;
+    return Array.from({ length: Math.max(1, districtActivity(district) - (quiet ? 2 : 0)) }, () => d);
   });
   if (!pool.length) {
     sb.duty.nextAt = s.minute + DATA.duty.retryMinutes;
@@ -379,7 +380,7 @@ function advanceDuty(s: GameState) {
     deadlineType: 'expire',
     deadlineMinute: s.minute + baseDeadline + earlyWarning(s) + (isDone(s, 'uzel') ? 15 : 0) + (urgent && zone.civilianTrust >= 60 && isDone(s, 'district_contacts') ? 25 : 0) + (ready ? 0 : 60),
     createdShift: s.shift,
-    duty: { kind: def.kind, urgent, rewardRe: def.rewardRe + (urgent ? 5 : 0) },
+    duty: { kind: def.kind, urgent, rewardRe: def.rewardRe + (urgent ? 5 : 0), ...(def.art ? { art: def.art } : {}) },
   };
   s.incidents.push(inc);
   sb.duty.generated += 1;
@@ -402,10 +403,11 @@ export function openDistrictFollowUp(s: GameState, districtId: DistrictId): stri
   const active = s.incidents.filter((i) => i.duty && isOpen(i));
   if (active.length >= DATA.duty.maxActive || active.some((i) => i.duty?.urgent))
     return 'Сначала освободите место в очереди выездов.';
+  const def = dutyTemplateFor(source);
   const next: Incident = {
-    ...source, id: `duty-${s.nextIds.incident++}`, createdShift: s.shift, state: 'new',
+    ...source, title: def?.series?.title ?? source.title, id: `duty-${s.nextIds.incident++}`, createdShift: s.shift, state: 'new',
     deadlineMinute: s.minute + DATA.duty.urgentDeadlineMinutes + earlyWarning(s),
-    duty: { ...source.duty, followUp: true, rewardRe: source.duty.rewardRe + 2 },
+    duty: { ...source.duty, followUp: true, rewardRe: source.duty.rewardRe + 2, art: def?.series?.art ?? source.duty.art },
   };
   delete city.leads[districtId];
   s.incidents.push(next);
@@ -423,6 +425,7 @@ function dutyCommandBlocker(s: GameState, incidentId: string): Incident | string
 export function delegateDutyIncident(s: GameState, incidentId: string): string | null {
   const found = dutyCommandBlocker(s, incidentId);
   if (typeof found === 'string') return found;
+  if (found.duty?.followUp) return 'Проверку серии должен провести отряд Дирекции.';
   applyDutyEffect(s, dutyEffect(found, 'patrol'), 'Дежурный наряд принял вызов');
   found.state = 'resolved_partial';
   const d = s.districts.find((x) => x.id === found.districtId)!;
@@ -544,21 +547,31 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
       (report.findings ??= []).push(`Найдена связь с предыдущими происшествиями. В карточке района «${d.name}» доступна проверка серии.`);
     }
     const threatDelta = report.outcome === 'success' ? (inc.duty.followUp ? -40 : inc.duty.urgent ? -19 : -9) : report.outcome === 'partial' ? -3 : 7;
-    if (inc.duty.followUp && report.outcome === 'success') (report.findings ??= []).push('Связь с предыдущими вызовами подтверждена. Источник серии перекрыт, активность угроз в районе резко упала.');
+    if (inc.duty.followUp && report.outcome === 'success') {
+      const city = cityState(s);
+      (city.seriesQuietUntil ??= {})[d.id] = s.minute + 3 * SANDBOX_CYCLE_MINUTES;
+      (report.findings ??= []).push('Источник серии перекрыт. Район получит передышку на три дежурства.');
+    }
     d.threat = limitCity(d.threat + threatDelta);
     if (report.outcome === 'success' && patrolDistricts(s).includes(d.id)) {
       const overflow = s.districts.filter((x) => x.id !== d.id && sb.unlockedDistricts.includes(x.id) && !patrolDistricts(s).includes(x.id))
         .sort((a, b) => b.threat - a.threat)[0];
       if (overflow) overflow.threat = limitCity(overflow.threat + (inc.duty.urgent ? 5 : 2));
     }
-    const reagents = report.outcome === 'success' && (inc.duty.kind === 'hazard' || inc.duty.urgent)
-      ? Math.min(inc.duty.urgent ? 2 : 1, Math.max(0, RESEARCH.reagents.cap - s.resources.reagents)) : 0;
+    const bonus = report.outcome === 'success' ? def.bonus : undefined;
+    if (bonus) {
+      d.civilianTrust = limitCity(d.civilianTrust + (bonus.trust ?? 0));
+      d.safety = limitCity(d.safety + (bonus.safety ?? 0));
+      effect.legitimacy += bonus.legitimacy ?? 0;
+    }
+    const supply = report.outcome === 'success' && (inc.duty.kind === 'hazard' || inc.duty.urgent) ? inc.duty.urgent ? 2 : 1 : 0;
+    const reagents = Math.min(supply + (bonus?.reagents ?? 0), Math.max(0, RESEARCH.reagents.cap - s.resources.reagents));
     s.resources.reagents += reagents;
     if (!inc.duty.urgent && report.outcome === 'success' && report.casualties.length === 0) report.seen = true;
     if (effect.rewardRe > 0) (report.findings ??= []).push(`Награда за выезд: ${formatRe(toCents(effect.rewardRe))} РЕ.`);
     if (reagents > 0) (report.findings ??= []).push(`Пополнен запас реагентов: +${reagents}.`);
     applyDutyEffect(s, effect, `Дежурный вызов: ${inc.title}`);
-    report.findings = [...(report.findings ?? []), report.outcome === 'failure' ? def.failureText : def.successText];
+    report.findings = [...(report.findings ?? []), report.outcome === 'failure' ? def.failureText : report.outcome === 'partial' ? 'Часть задачи выполнена. Полная районная награда не начислена.' : def.successText];
     stats.dutyTotal += 1;
     if (report.outcome === 'success') stats.dutySuccess += 1;
     else if (report.outcome === 'partial') stats.dutyPartial += 1;

@@ -9,7 +9,7 @@ import type { Build, FacilityId, GameState } from './types';
  */
 
 export interface LevelDef {
-  sandboxOnly?: boolean; level: number; upkeep: number; cost?: number; shifts?: number; gives: string;
+  sandboxOnly?: boolean; art?: string; level: number; upkeep: number; cost?: number; shifts?: number; gives: string;
   effect?: Partial<Record<'earlyWarning' | 'researchCells' | 'beds' | 'capsules' | 'candidates' | 'repairs' | 'buildSlots' | 'courseShiftsCut', number>>;
 }
 export interface FacilityDef { id: FacilityId; label: string; levels: LevelDef[]; lockedNote?: string }

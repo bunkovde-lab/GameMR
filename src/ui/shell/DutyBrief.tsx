@@ -31,9 +31,13 @@ export function DutyBrief({ inc, left, testId = 'duty-brief' }: { inc: Incident;
       </div>
       <p>{inc.duty.followUp ? 'Устранение источника надолго снизит активность угроз.'
         : <><b>К расследованию не относится.</b> {inc.duty.urgent ? 'На месте нужно выбрать приоритет операции.' : 'Местный наряд может принять вызов.'}</>}</p>
-      <p>{inc.duty.followUp ? 'Сопоставьте обстановку по известному адресу с предыдущими происшествиями и перекройте источник угрозы.' : def.description}</p>
+      <p>{inc.duty.followUp ? def.series?.purpose ?? 'Сопоставьте обстановку по известному адресу с предыдущими происшествиями.' : def.description}</p>
       <p><b>Чем опасно.</b> {def.threat}</p>
-      <p><b>Задача отряда.</b> {def.objective}</p>
+      <p><b>Задача отряда.</b> {inc.duty.followUp ? 'Подтвердить связь и закрыть источник повторных вызовов.' : def.objective}</p>
+      {def.bonus && <p>При полном успехе: {[
+        def.bonus.trust && `доверие +${def.bonus.trust}`, def.bonus.safety && `безопасность +${def.bonus.safety}`,
+        def.bonus.legitimacy && `легитимность +${def.bonus.legitimacy}`, def.bonus.reagents && `до ${def.bonus.reagents} дополнительных реагентов`,
+      ].filter(Boolean).join(' · ')}.</p>}
       <dl>
         {left !== undefined && <><dt>Срок решения</dt><dd>{Math.max(0, left)} мин</dd></>}
         <dt>{DUTY_RESPONSE_LABEL.recommended}</dt><dd className="good" data-testid={`${testId}-response`}>{proportional.join(' · ')}</dd>
@@ -46,7 +50,7 @@ export function DutyBrief({ inc, left, testId = 'duty-brief' }: { inc: Incident;
           <dt>Риск выезда</dt><dd>{inc.duty.urgent ? 'Повышенный' : 'Зависит от тактики, состава и снаряжения'}</dd>
           <dt>Частичный итог</dt><dd>{effectText(dutyEffect(inc, 'partial'))}</dd>
           <dt>Неудача отряда</dt><dd className="warn">{effectText(dutyEffect(inc, 'failure'))}</dd>
-          <dt>Передать наряду</dt><dd>{effectText(dutyEffect(inc, 'patrol'))}{inc.duty.urgent ? ' · источник угрозы сохраняется' : ' · отряд свободен'}</dd>
+          {!inc.duty.followUp && <><dt>Передать наряду</dt><dd>{effectText(dutyEffect(inc, 'patrol'))}{inc.duty.urgent ? ' · источник угрозы сохраняется' : ' · отряд свободен'}</dd></>}
           <dt>Не вмешиваться</dt><dd className="warn">{effectText(dutyEffect(inc, 'ignore'))} · активность угроз вырастет</dd>
         </dl>
       </details>

@@ -1339,3 +1339,15 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 @media (max-width: 950px) {
   .sandbox-wait { padding-inline: 5px; font-size: 11px; }
 }
+
+.sandbox-briefing, .sandbox-call-row, .sandbox-recommendation { display: grid; gap: 6px; min-width: 0; }
+.sandbox-call-row { padding: 7px; }
+.sandbox-brief-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sandbox-brief-actions .btn, .sandbox-call-row > .btn, .sandbox-briefing > .btn, .sandbox-recommendation .btn { white-space: normal; text-align: left; }
+.sandbox-last-shift { border-top: 1px solid var(--stroke); padding-top: 8px; }
+.sandbox-last-shift summary, .dispatch-formations summary { cursor: pointer; color: var(--gold); }
+.facility-upgrade-art { width: 100%; aspect-ratio: 2.6; object-fit: cover; border-radius: 4px; }
+.dispatch-formations { margin-top: 12px; }
+.formation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 6px; margin-top: 8px; }
+.formation-option.btn { display: grid; align-content: start; gap: 5px; padding: 6px; white-space: normal; text-align: left; }
+.formation-option img { width: 100%; aspect-ratio: 1.9; object-fit: cover; border-radius: 3px; }

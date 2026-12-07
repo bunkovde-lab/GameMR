@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxState, advanceSandboxMinute, resolveSandboxOperation } from '../../src/core/sandbox';
-import { DISTRICT_SUPPORT_COST_RE, SANDBOX_CYCLE_MINUTES, canPatrolResolve } from '../../src/core/sandboxCity';
+import { DISTRICT_SUPPORT_COST_RE, SANDBOX_CYCLE_MINUTES, advanceDistricts, canPatrolResolve } from '../../src/core/sandboxCity';
+import { DISPATCH_COST, dutyTemplateFor } from '../../src/core/content';
+import { formationDraft, quickSandboxPlan, SANDBOX_FORMATIONS } from '../../src/core/sandboxDispatch';
+import { seedRng } from '../../src/core/rng';
 import { reduce } from '../../src/core/reduce';
 import { parseSave, toSaveFile } from '../../src/persistence/saveFormat';
 import type { Incident, OperationReport } from '../../src/core/types';
@@ -60,12 +63,54 @@ describe('continuous city sandbox', () => {
     expect(reserve.economy.ledger.some((t) => t.note.includes('Поддержка района'))).toBe(false);
   });
 
+  it('accounts for workshop restocking in the same duty report and keeps the reserve', () => {
+    const initial = createSandboxState();
+    initial.facilities.tech = 3;
+    const kit = initial.equipment.find((item) => item.typeId === 'sedative')!;
+    kit.state = 'consumed';
+    const settled = tick(initial, SANDBOX_CYCLE_MINUTES);
+    expect(settled.equipment.find((item) => item.id === kit.id)?.state).toBe('available');
+    expect(settled.economy.ledger).toEqual(expect.arrayContaining([
+      expect.objectContaining({ shift: 1, kind: 'fabrication', amount: -100 }),
+    ]));
+    expect(settled.reports[0]!.closingBalance).toBe(settled.economy.balance);
+    expect(settled.reports[0]!.sandboxSummary?.completed).toContain('Мастерская пополнила комплект седативных зарядов.');
+
+    const short = { ...initial, economy: { ...initial.economy, balance: 0 } };
+    const reserved = tick(short, SANDBOX_CYCLE_MINUTES);
+    expect(reserved.economy.balance).toBeGreaterThanOrEqual(500);
+  });
+
+  it('suggests a complete and affordable routine dispatch and assembles reserve specialists', () => {
+    const state = createSandboxState();
+    state.shift = 2;
+    state.minute = 250;
+    state.rng = seedRng(4);
+    state.sandbox!.duty.nextAt = state.minute;
+    advanceSandboxMinute(state);
+    const incident = state.incidents.at(-1)!;
+    expect(dutyTemplateFor(incident)?.art).toBe('duty_registry');
+
+    const quick = quickSandboxPlan(state, incident);
+    expect(quick?.draft.memberIds).toEqual(state.squads[0]!.memberIds);
+    expect(quick?.forecast.low).toBeGreaterThanOrEqual(0.65);
+    const formation = formationDraft(state, 'axon', incident.id, SANDBOX_FORMATIONS.find((x) => x.id === 'aid')!);
+    expect(formation?.memberIds).toContain('p5');
+    const sent = ok(state, { type: 'DISPATCH_SQUAD', ...quick!.draft });
+    expect(sent.economy.balance).toBe(state.economy.balance - DISPATCH_COST);
+    expect(sent.incidents.find((i) => i.id === incident.id)?.state).toBe('en_route');
+    expect(quickSandboxPlan(sent, sent.incidents.at(-1)!)).toBeNull();
+
+    state.economy.balance = DISPATCH_COST - 1;
+    expect(quickSandboxPlan(state, incident)).toBeNull();
+  });
+
   it('can turn evidence from an urgent call into an optional district operation', () => {
     let state = createSandboxState();
     const incident: Incident = {
-      id: 'urgent', templateId: 'missing', title: 'Человек не вышел из архива',
+      id: 'urgent', templateId: 'court_seal', title: 'Два решения по одному делу',
       districtId: 'admin', spawnId: 'admin:spawn:01', severity: 'high', state: 'resolved_success',
-      deadlineType: 'expire', deadlineMinute: 90, createdShift: 1, duty: { kind: 'missing', urgent: true, rewardRe: 8 },
+      deadlineType: 'expire', deadlineMinute: 90, createdShift: 1, duty: { kind: 'conflict', urgent: true, rewardRe: 8, art: 'duty_registry' },
     };
     state.incidents.push(incident);
     const report: OperationReport = {
@@ -77,9 +122,27 @@ describe('continuous city sandbox', () => {
     expect(state.sandbox!.city!.leads.admin?.sourceId).toBe(incident.id);
     state = ok(state, { type: 'OPEN_DISTRICT_FOLLOW_UP', districtId: 'admin' });
     const action = state.incidents.at(-1)!;
-    expect(action.duty?.followUp).toBe(true);
+    expect(action.duty).toMatchObject({ followUp: true, art: 'series_registry' });
+    expect(action.title).toBe('Установить общий канал регистрации');
+    expect(dutyTemplateFor(action)?.art).toBe('duty_registry');
+    expect(reduce(state, { type: 'DELEGATE_DUTY_INCIDENT', incidentId: action.id }).ok).toBe(false);
     expect(action.id).not.toBe(incident.id);
     expect(state.sandbox!.city!.leads.admin).toBeUndefined();
+
+    resolveSandboxOperation(state, { ...report, incidentId: action.id });
+    const until = state.sandbox!.city!.seriesQuietUntil?.admin;
+    expect(until).toBe(state.minute + 3 * SANDBOX_CYCLE_MINUTES);
+    expect(parseSave(toSaveFile(state, 'sandbox', new Date(0)))).toMatchObject({
+      ok: true, state: { sandbox: { city: { seriesQuietUntil: { admin: until } } } },
+    });
+    const district = state.districts.find((d) => d.id === 'admin')!;
+    district.threat = 30;
+    district.civilianTrust = 65;
+    advanceDistricts(state, []);
+    expect(district.threat).toBe(31);
+    state.minute = until!;
+    advanceDistricts(state, []);
+    expect(district.threat).toBe(35);
   });
 
   it('forms a third team from the available reserve without assigning anyone twice', () => {

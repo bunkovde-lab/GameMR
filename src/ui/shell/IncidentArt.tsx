@@ -54,7 +54,7 @@ const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
 
 /** Шапка карточки: иллюстрация происшествия и штамп итога. */
 export function IncidentHero({ inc }: { inc: Incident }) {
-  const keys = incidentArtKeys(inc.templateId);
+  const keys = [...(inc.duty?.art ? [inc.duty.art] : []), ...incidentArtKeys(inc.templateId)];
   const key = keys.find((k) => artUrl(k)) ?? keys[keys.length - 1]!;
   const url = artUrl(key);
   const label = `Иллюстрация: ${inc.title}`;

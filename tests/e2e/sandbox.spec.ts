@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, testWithMenu as test, openIncident } from './fixtures';
 
 test('sandbox entry, locked district, manual/auto pause and responsive map', async ({ page }, info) => {
@@ -146,4 +147,54 @@ test('sandbox patrol and headquarters run while the first case is deferred', asy
   await expect(page.getByTestId('sandbox-funding')).toBeVisible();
   await page.getByTestId('dir-tab-finance').click();
   await expect(page.getByTestId('fin-chart')).toBeVisible();
+});
+
+
+test('sandbox briefing dispatches a routine call and displays new artwork', async ({ page }, info) => {
+  test.skip(!['pc-1366', 'phone-844'].includes(info.project.name), 'Иллюстрации проверяются на настольном и мобильном экране');
+  const missing: string[] = [];
+  page.on('response', (response) => {
+    if (response.status() >= 400 && response.url().includes('.webp')) missing.push(response.url());
+  });
+  await page.goto('/');
+  await page.getByTestId('menu-sandbox').click();
+  await page.getByTestId('open-settings').click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'sandbox_operations.json',
+    mimeType: 'application/json',
+    buffer: readFileSync('test-results/fixtures/sandbox_operations.json'),
+  });
+  await expect(page.getByTestId('settings')).toHaveCount(0);
+  await page.getByTestId('sandbox-dock-toggle').click();
+  const call = page.getByTestId('sandbox-briefing').getByRole('button', { name: 'Два решения по одному делу', exact: true });
+  await call.click();
+  const card = page.getByTestId('right-panel');
+  await expect(card.getByTestId('inc-hero')).toHaveAttribute('data-art', 'duty_registry');
+  await card.getByTestId('open-dispatch').click();
+  const dialog = page.getByTestId('dispatch-dialog');
+  await dialog.getByTestId('pick-axon').click();
+  await dialog.getByText('Собрать группу под задачу').click();
+  const formation = dialog.getByTestId('formation-inquiry');
+  await expect(formation.locator('img')).toHaveJSProperty('complete', true);
+  await expect.poll(() => formation.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await formation.click();
+  await expect(dialog.getByTestId('mode-manual')).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await card.getByRole('button', { name: /^Отправить «Аксон»/ }).click();
+  await expect(card.getByTestId('card-state')).toHaveText('Отряд в пути');
+  await card.getByRole('button', { name: /Закрыть/ }).first().click();
+
+  await page.getByTestId('nav-directorate').click();
+  await page.getByTestId('dir-tab-infra').click();
+  for (const id of ['detention', 'tech']) {
+    const art = page.getByTestId(`upgrade-art-${id}`);
+    await art.scrollIntoViewIfNeeded();
+    await expect.poll(() => art.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  }
+  await page.getByTestId('nav-staff').click();
+  await page.getByTestId('staff-tab-hiring').click();
+  const face = page.getByTestId('candidate-sena_veyr').getByRole('img', { name: 'Портрет: Сена Вейр' });
+  await face.scrollIntoViewIfNeeded();
+  await expect.poll(() => face.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  expect(missing).toEqual([]);
 });

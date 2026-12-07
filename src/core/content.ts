@@ -44,6 +44,11 @@ export interface DutyTemplateDef {
   title: string;
   districtId: DistrictId;
   rewardRe: number;
+  art?: string;
+  minShift?: number;
+  requiredRole?: StaffRole;
+  bonus?: { trust?: number; safety?: number; legitimacy?: number; reagents?: number };
+  series?: { art: string; title: string; purpose: string };
   description: string;
   threat: string;
   objective: string;
@@ -86,6 +91,8 @@ export const DUTY_RESPONSE_LABEL: Record<DutyResponseFit, string> = {
 /** Обычный вызов берёт собственное описание, а не сюжетный текст боевого шаблона. */
 export function dutyTemplateFor(inc: Incident): DutyTemplateDef | undefined {
   if (!inc.duty) return undefined;
+  const identified = inc.duty.art && DUTY_CONTENT.templates.find((d) => (d.art === inc.duty?.art || d.series?.art === inc.duty?.art));
+  if (identified) return identified;
   const sameKind = DUTY_CONTENT.templates.filter((d) => d.kind === inc.duty!.kind && d.districtId === inc.districtId);
   return sameKind.find((d) => d.title === inc.title && d.templateId === inc.templateId) ?? sameKind[0];
 }
@@ -95,11 +102,12 @@ export function dutyProfileFor(inc: Incident): DutyOperationalProfile | null {
   if (!inc.duty) return null;
   const profile = DUTY_CONTENT.profiles[inc.duty.kind];
   if (!profile) return null;
+  const role = dutyTemplateFor(inc)?.requiredRole;
   return {
     incidentClass: 'routine',
     difficulty: profile.difficulty + (inc.duty.followUp ? 4 : inc.duty.urgent ? 2 : 0),
     requirements: [...profile.requirements],
-    requiredRoles: [],
+    requiredRoles: role ? [role] : [],
     intel: profile.intel,
     tacticFit: { ...profile.tacticFit },
     tags: [...profile.tags],

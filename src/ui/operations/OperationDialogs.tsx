@@ -32,7 +32,7 @@ export function DecisionDialog({ game }: { game: GameState }) {
       testId="decision-dialog"
       className="wide"
     >
-      <SceneBand templateId={p.incident.templateId} title={p.incident.title} />
+      <SceneBand templateId={p.incident.templateId} dutyArt={p.incident.duty?.art} title={p.incident.title} />
       <p className="hint">Время остановлено до приказа.</p>
       <blockquote className={`report-quote${commander ? ' with-face' : ''}`}>
         {commander && <Portrait id={commander.id} name={commander.name} health={commander.health} size="sm" />}
@@ -88,7 +88,7 @@ export function OperationReportDialog({ game, onOpenCase }: { game: GameState; o
         <button className={file ? 'btn' : 'btn primary'} onClick={ack} data-testid="ack-report">Принято</button>
       </>}
     >
-      <SceneBand templateId={incident?.templateId} title={r.incidentTitle} short />
+      <SceneBand templateId={incident?.templateId} dutyArt={incident?.duty?.art} title={r.incidentTitle} short />
       <p className={`outcome ${o.tone}`} data-testid="report-outcome">{o.label}</p>
       {r.findings?.length ? (
         <ul className="plain-list findings" data-testid="report-findings">{r.findings.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -137,8 +137,8 @@ export function OperationReportDialog({ game, onOpenCase }: { game: GameState; o
 }
 
 /** W10: сцена ART-015 у сложных и особых событий (у рядовых сцены нет). */
-function SceneBand({ templateId, title, short }: { templateId?: string; title: string; short?: boolean }) {
-  const scene = templateId ? templateById(templateId)?.scene : null;
+function SceneBand({ templateId, dutyArt, title, short }: { templateId?: string; dutyArt?: string; title: string; short?: boolean }) {
+  const scene = dutyArt ?? (templateId ? templateById(templateId)?.scene : null);
   if (!scene || !artUrl(scene)) return null;
   return <ArtSlot artKey={scene} label={`Сцена: ${title}`} className={`op-art${short ? ' short' : ''}`} />;
 }

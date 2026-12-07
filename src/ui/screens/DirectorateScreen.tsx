@@ -239,7 +239,7 @@ function Infrastructure({ game }: { game: GameState }) {
                   </button>
                   {why && <small className="why">{why}</small>}
                 </>
-              ) : <small className="why">{fd.lockedNote ?? 'Предельный уровень.'}</small>}
+              ) : <small className="why">{(!game.sandbox && fd.lockedNote) || 'Предельный уровень.'}</small>}
             </article>
           );
         })}

@@ -24,7 +24,7 @@ const npcFaces = import.meta.glob('../../assets/characters/web/face_npc_*.webp',
 const npcFulls = import.meta.glob('../../assets/characters/web/portrait_npc_*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 const npcById = (files: Record<string, string>) =>
   Object.fromEntries(Object.entries(files).flatMap(([path, url]) => {
-    const m = /_(npc_c\d_\d\d)\.webp$/.exec(path);
+    const m = /_(npc_c\d_\d\d|npc_unknown)\.webp$/.exec(path);
     return m ? [[m[1]!, url]] : [];
   }));
 const candFaces = import.meta.glob('../../assets/characters/web/face_c*.webp', { eager: true, import: 'default' }) as Record<string, string>;
@@ -45,7 +45,13 @@ const FACE_BY_NAME = byName(candFaces);
 const FULL_BY_NAME = byName(candFulls);
 
 const SANDBOX_FACES = Object.fromEntries(staffRules.sandboxRecruits.map((recruit) => [recruit.name, artUrl(recruit.art)]));
-export const hasPortrait = (staffId: string, name = '') => !!SANDBOX_FACES[name] || staffId in FACE || name in FACE_BY_NAME;
+function dossierName(name: string): string {
+  const legacy = /^Кандидат (\d+)$/.exec(name);
+  const reserve = staffRules.names.slice(-4);
+  return legacy ? reserve[Number(legacy[1]) % reserve.length]! : name;
+}
+
+export const hasPortrait = (staffId: string, name = '') => !!SANDBOX_FACES[name] || staffId in FACE || dossierName(name) in FACE_BY_NAME;
 
 const INJURED: HealthState[] = ['light_injury', 'serious_injury', 'critical'];
 const MARK: Partial<Record<HealthState, string>> = {
@@ -53,7 +59,8 @@ const MARK: Partial<Record<HealthState, string>> = {
 };
 
 export function Portrait({ id, name, health = 'healthy', size = 'sm' }: { id: string; name: string; health?: HealthState; size?: 'xs' | 'sm' | 'lg' }) {
-  const src = SANDBOX_FACES[name] ?? (size === 'lg' ? FULL_BY_NAME[name] ?? FULL[id] : FACE_BY_NAME[name] ?? FACE[id]);
+  const person = dossierName(name);
+  const src = SANDBOX_FACES[name] ?? (size === 'lg' ? FULL_BY_NAME[person] ?? FULL[id] : FACE_BY_NAME[person] ?? FACE[id]) ?? FACE[id];
   const cls = `portrait ${size}${health === 'dead' ? ' dead' : ''}${health === 'missing' ? ' missing' : ''}${INJURED.includes(health) ? ' injured' : ''}`;
   const mark = size !== 'xs' ? MARK[health] : undefined;
   return (

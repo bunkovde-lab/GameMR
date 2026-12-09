@@ -213,6 +213,7 @@ export interface SandboxIncidentLink {
   actionId?: string;
   attempt: number;
   fallback: boolean;
+  art?: string;
 }
 
 export type DutyKind = 'conflict' | 'theft' | 'brawl' | 'missing' | 'hazard';
@@ -389,6 +390,8 @@ export interface CaseFile {
   tasks: CaseTask[];
   expertiseBonus: number;
   decision?: { conclusionId: string; hypothesisId?: string; shift: number; court?: 'accepted' | 'returned' };
+  /** Окончательно опровергнутые решения. Остальные версии и материалы остаются в деле. */
+  overturned?: string[];
   revealShift?: number;
   revealed?: boolean;
 }

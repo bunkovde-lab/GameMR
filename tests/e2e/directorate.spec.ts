@@ -17,7 +17,7 @@ test('infrastructure: queuing an upgrade reserves money without spending it', as
   const freeBefore = await page.getByTestId('fin-free').textContent();
   await expect(page.getByTestId('fin-reserved')).toHaveText('0 РЕ');
   await page.getByTestId('dir-tab-infra').click();
-  await expect(page.getByTestId('facility-detention')).toContainText('W9');
+  await expect(page.getByTestId('facility-detention')).toContainText('Предельный уровень кампании.');
   const up = page.getByTestId('upgrade-medical');
   expect((await up.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await up.click();

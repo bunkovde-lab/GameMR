@@ -190,4 +190,7 @@ test('музыка: в главном меню звучит тема меню', 
   expect(await scene()).toBe('menu');
   await page.getByTestId('menu-settings').click();
   await expect(page.getByTestId('music-settings')).toBeVisible();
+  const ambience = page.getByTestId('menu-ambience');
+  await expect(ambience).toHaveAttribute('src', /menu_room-.*\.ogg/);
+  await expect.poll(() => ambience.evaluate((element: HTMLAudioElement) => element.currentTime)).toBeGreaterThan(0);
 });

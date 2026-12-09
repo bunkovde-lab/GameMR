@@ -27,7 +27,7 @@
 @keyframes m00b-rain { from { transform: translateY(0); } to { transform: translateY(50%); } }
 @keyframes m00b-dust-breath { 0%, 100% { opacity: 0.26; } 50% { opacity: 0.36; } }
 .m00b.reduce-motion .m00b-rain-tex.fast, .m00b.fx-lite .m00b-rain-tex.fast { display: none; }
-.m00b.fx-lite .m00b-dust-tex { animation: none; }
+.m00b.fx-lite .m00b-dust-tex, .m00b.fx-lite .m00b-rain-tex.slow { animation: none; }
 .m00b.reduce-motion .m00b-rain-tex.slow { animation-duration: 60s; }
 .m00b.reduce-motion .m00b-dust-tex { animation: none; }
 

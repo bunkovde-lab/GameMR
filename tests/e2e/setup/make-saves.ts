@@ -140,3 +140,15 @@ save('city_night', cityAt(2, 630)); // 18:30 — ночь
   refreshCandidates(game);
   save('sandbox_operations', game);
 }
+
+// Продолжение беты с открытым стартовым вызовом дела №462.
+{
+  const game = createSandboxState();
+  game.sandbox!.unlockedDistricts.push('residential');
+  game.sandbox!.rewardedCases.push('c1', 'c2');
+  game.sandbox!.activeCaseId = 'c2';
+  game.incidents[0]!.state = 'resolved_success';
+  game.rng = { state: 0, cursor: 0 };
+  advanceSandboxMinute(game);
+  save('sandbox_lottery', game);
+}

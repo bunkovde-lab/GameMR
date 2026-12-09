@@ -6,6 +6,7 @@ import { buildRoute } from './map/graph';
 import { districtById } from './map/mapConfig';
 import { applyEventOutcome } from './events';
 import { nextFloat } from './rng';
+import { sandboxEventFor } from './sandbox';
 import type {
   GameState, HealthState, Incident, OperationReport, Outcome, Squad, SquadOperation, Staff,
 } from './types';
@@ -52,7 +53,7 @@ const CRISIS_BRIEF: Stage[] = [{
 
 export const stagesFor = (inc: Incident): Stage[] => inc.duty
   ? inc.duty.urgent ? CRISIS_BRIEF : []
-  : OPS.stages[inc.templateId] ?? [];
+  : (!inc.sandbox?.fallback ? sandboxEventFor(inc)?.stages : undefined) ?? OPS.stages[inc.templateId] ?? [];
 
 export const homeNode = (sq: Squad) => SQUADS_DEMO.find((d) => d.id === sq.id)?.currentNodeId ?? sq.currentNodeId;
 

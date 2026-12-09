@@ -88,7 +88,11 @@
     "Лина Фарр",
     "Рейн Оттар",
     "Эса Брин",
-    "Каэль Норт"
+    "Каэль Норт",
+    "Вальд Роан",
+    "Мелла Торн",
+    "Серан Альт",
+    "Нима Эрр"
   ],
   "sandboxRecruits": [
     { "id": "sena_veyr", "name": "Сена Вейр", "role": "analyst", "art": "recruit_sena_veyr", "fee": 15, "stats": { "reaction": 2, "analysis": 5, "control": 3, "resilience": 2, "authority": 2 } },

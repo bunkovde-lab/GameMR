@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSandboxState, SANDBOX_GOAL_LABEL, SANDBOX_RULES, advanceSandboxMinute, checkSandboxDefeat, concludeSandboxCase, resolveSandboxOperation, sandboxGoalFor, spawnSandboxEvent } from '../../src/core/sandbox';
-import { caseFile, openCaseFromReport } from '../../src/core/investigations';
+import { actionBlocker, caseFile, concludeBlocker, openCaseFromReport } from '../../src/core/investigations';
 import { defaultDraft, incidentProfile, planDispatch } from '../../src/core/dispatch';
 import { dutyTacticGuidance } from '../../src/core/content';
 import { stagesFor } from '../../src/core/operations';
@@ -185,7 +185,7 @@ describe('Sandbox vertical slice: outcomes, resources and recovery', () => {
     expect(s.districts.find((d) => d.id === 'admin')!.civilianTrust).toBe(trust - 10);
   });
 
-  it('a wrong final conclusion resets only case materials and never reveals the right answer', () => {
+  it('a wrong final conclusion retains the dossier and opens an independent review', () => {
     const s = openedCase();
     const f = caseFile(s, 'c1')!;
     f.asked.push('p1:l1');
@@ -194,9 +194,11 @@ describe('Sandbox vertical slice: outcomes, resources and recovery', () => {
     s.economy.balance -= 500;
     const balance = s.economy.balance;
     concludeSandboxCase(s, 'c1', 'discipline');
-    expect(caseFile(s, 'c1')).toBeUndefined();
+    expect(caseFile(s, 'c1')).toMatchObject({ status: 'open', asked: ['p1:l1'], actionsDone: ['a_pay'], overturned: ['discipline'] });
     expect(s.incidents.filter((i) => i.sandbox?.caseId === 'c1')).toHaveLength(1);
-    expect(s.incidents[0]!.state).toBe('new');
+    expect(s.incidents[0]!.state).toBe('resolved_success');
+    expect(actionBlocker(s, 'c1', 'a_review')).toBeNull();
+    expect(concludeBlocker(s, 'c1', 'discipline')).toMatch(/уже опроверг/);
     expect(s.staff[0]!.health).toBe('serious_injury');
     expect(s.economy.balance).toBe(balance);
     expect(s.sandbox!.caseRuns.c1!.attempts).toBe(1);
@@ -435,5 +437,92 @@ describe('Sandbox duty background', () => {
     const resumed = parseSave(JSON.stringify(oldProgress));
     expect(resumed.ok).toBe(true);
     if (resumed.ok) expect(resumed.state.sandbox!.duty.nextAt).toBe(progressed.minute + 90);
+  });
+});
+
+describe('The Second Lottery sandbox chapter', () => {
+  function lotteryState() {
+    const game = createSandboxState();
+    game.sandbox!.unlockedDistricts.push('residential');
+    game.sandbox!.rewardedCases.push('c1', 'c2');
+    game.incidents[0]!.state = 'resolved_success';
+    advanceSandboxMinute(game);
+    const opening = game.incidents.at(-1)!;
+    expect(opening.sandbox).toMatchObject({ caseId: 'c4', art: 'lottery_registry' });
+    openCaseFromReport(game, report(game, opening.id), opening.templateId, () => {});
+    opening.state = 'resolved_success';
+    const evidence = caseFile(game, 'c4')!.evidence;
+    evidence.push({ id: 'copies', foundShift: 1, analysis: 'confirmed', checks: 1, questionable: false });
+    return game;
+  }
+
+  it('opens the new case for a previous save exactly once', () => {
+    const game = lotteryState();
+    expect(caseFile(game, 'c4')?.evidence).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'order' }),
+      expect.objectContaining({ id: 'transfer' }),
+    ]));
+    const imported = parseSave(JSON.parse(exportJson(game)));
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.reason);
+    advanceSandboxMinute(imported.state);
+    expect(imported.state.sandbox!.activeCaseId).toBe('c4');
+    expect(imported.state.incidents.filter((i) => i.sandbox?.eventId === 'c4-open')).toHaveLength(1);
+  });
+
+  it('makes the field decision and Mara’s involvement affect the available testimony', () => {
+    let game = lotteryState();
+    game = ok(game, { type: 'CASE_ACTION', caseId: 'c4', actionId: 'secure' });
+    const call = game.incidents.at(-1)!;
+    expect(call.sandbox?.art).toBe('lottery_witness');
+    expect(stagesFor(call)[0]?.options.map((o) => o.id)).toEqual(['witness_protect', 'witness_record']);
+    const r = report(game, call.id);
+    r.decisions.push({ optionId: 'witness_protect', stage: 'Приёмное отделение', label: 'Защитить', result: 'Обе женщины эвакуированы.' });
+    resolveSandboxOperation(game, r);
+    expect(game.campaign.flags).toContain('c4_mara_escort');
+    expect(caseFile(game, 'c4')?.evidence.some((e) => e.id === 'statement')).toBe(true);
+    expect(r.findings?.some((f) => f.includes('Мара Касс'))).toBe(true);
+  });
+
+  it.each([
+    ['charge', 'sale', 'c4-audit'],
+    ['seal', undefined, 'c4-contested'],
+    ['settle', undefined, 'c4-deal'],
+  ] as const)('spawns a different playable follow-up for %s after two duties', (conclusionId, hypothesisId, nextId) => {
+    let game = lotteryState();
+    const file = caseFile(game, 'c4')!;
+    for (const id of ['statement', 'terms', 'review']) file.evidence.push({ id, foundShift: 1, analysis: 'confirmed', checks: 1, questionable: false });
+    file.evidence.find((e) => e.id === 'order')!.analysis = 'confirmed';
+    file.pairs.push({ a: 'order', b: 'copies' });
+    file.links.push(...['order', 'copies', 'review'].map((evidenceId) => ({ evidenceId, hypothesisId: 'sale' })));
+    game.rng = { state: 0, cursor: 0 };
+    game = ok(game, { type: 'CONCLUDE_CASE', caseId: 'c4', conclusionId, ...(hypothesisId ? { hypothesisId } : {}) });
+    expect(game.sandbox!.result?.caseId).toBe('c4');
+    game = ok(game, { type: 'ACK_SANDBOX_RESULT' });
+    advanceSandboxMinute(game);
+    expect(game.incidents.some((i) => i.sandbox?.eventId === nextId)).toBe(false);
+    game.shift += 2;
+    advanceSandboxMinute(game);
+    const next = game.incidents.find((i) => i.sandbox?.eventId === nextId)!;
+    expect(next).toBeDefined();
+    advanceSandboxMinute(game);
+    expect(game.incidents.filter((i) => i.sandbox?.eventId === nextId)).toHaveLength(1);
+    const zone = game.districts.find((d) => d.id === next.districtId)!;
+    const threat = zone.threat;
+    resolveSandboxOperation(game, report(game, next.id));
+    expect(zone.threat).toBeLessThan(threat);
+  });
+
+  it('lets an assembled but false theory collapse without losing the investigation', () => {
+    let game = lotteryState();
+    const file = caseFile(game, 'c4')!;
+    for (const evidenceId of ['sync', 'queue', 'access']) {
+      file.evidence.push({ id: evidenceId, foundShift: 1, analysis: 'confirmed', checks: 1, questionable: false });
+      file.links.push({ evidenceId, hypothesisId: 'clerical' });
+    }
+    game.rng = { state: 0, cursor: 0 };
+    game = ok(game, { type: 'CONCLUDE_CASE', caseId: 'c4', conclusionId: 'charge', hypothesisId: 'clerical' });
+    expect(game.sandbox!.result).toMatchObject({ caseId: 'c4', outcome: 'error' });
+    expect(caseFile(game, 'c4')).toMatchObject({ status: 'open', overturned: ['charge:clerical'], evidence: file.evidence, links: file.links });
   });
 });

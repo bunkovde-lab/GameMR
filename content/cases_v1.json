@@ -66,7 +66,8 @@
         { "id": "a_camera_copy", "label": "Запросить резервную копию записи", "kind": "desk", "minutes": 75, "requires": ["e01"], "reveals": ["e02"], "sandboxOnly": true, "hint": "Ночной доступ по пропуску позволяет найти нужный фрагмент в резервной копии архива." },
         { "id": "a_route", "label": "Осмотреть маршрут аварийной доставки", "kind": "field", "minutes": 90, "requires": ["e02"], "reveals": ["e06"] },
         { "id": "a_search", "label": "Найти Идана Кера", "kind": "field", "minutes": 120, "requires": ["e06"], "reveals": ["e07"], "flagIfBy": { "shift": 3, "flag": "c1_idan_found" }, "hint": "Если найти до конца смены 3, Кера можно допросить лично. Позже останется только его запись." },
-        { "id": "a_compare", "label": "Сопоставить две версии архива", "kind": "desk", "minutes": 90, "permit": "interagency", "houseId": "h2", "requires": ["e03"], "reveals": ["e08"] }
+        { "id": "a_compare", "label": "Сопоставить две версии архива", "kind": "desk", "minutes": 90, "permit": "interagency", "houseId": "h2", "requires": ["e03"], "reveals": ["e08"] },
+        {"id": "a_review", "label": "Восстановить материалы по архивному дублю", "kind": "desk", "minutes": 45, "sandboxOnly": true, "requiresReview": true, "reveals": [], "confirms": ["e01", "e02"], "hint": "Независимый архив удостоверит пропуск и резервную запись."}
       ],
       "persons": [
         { "id": "p1", "name": "Норис Сал", "role": "заместитель хранителя реестра Дома Вельт", "portrait": "npc_c1_01", "houseId": "h2", "requires": ["e03"],
@@ -133,7 +134,8 @@
         { "id": "a_voluntary_protocols", "label": "Запросить копию у Ашер", "kind": "desk", "minutes": 90, "requires": ["e09"], "reveals": ["e05"], "weak": "Копию сохранила свидетельница. Суд может потребовать оригинал.", "sandboxOnly": true, "hint": "Ашер передаст копию после сотрудничества под защитой." },
         { "id": "a_crosscheck", "label": "Сопоставить с данными дела №418", "kind": "desk", "minutes": 60, "requires": ["c1:e03", "c1:e08"], "reveals": ["e07"], "hint": "Нужны список отсрочек и две версии архива из дела №418." },
         { "id": "a_crosscheck_alt", "label": "Сопоставить по картам пациентов (без архива)", "kind": "desk", "minutes": 120, "requires": ["e02"], "reveals": ["e07"], "weak": "Сопоставлено без архива Дома Вельт: суд сочтёт неполным.", "hint": "Обходной путь, если данных дела №418 нет: дольше и слабее." },
-        { "id": "a_waste", "label": "Экспертиза отходов", "kind": "lab", "minutes": 90, "requires": ["e01"], "reveals": ["e08"] }
+        { "id": "a_waste", "label": "Экспертиза отходов", "kind": "lab", "minutes": 90, "requires": ["e01"], "reveals": ["e08"] },
+        {"id": "a_review", "label": "Запросить резерв учёта у районного суда", "kind": "desk", "minutes": 45, "sandboxOnly": true, "requiresReview": true, "reveals": [], "confirms": ["e01", "e03"], "hint": "Суд сохранит заверенную копию образца и добровольного заявления."}
       ],
       "persons": [
         { "id": "p1", "name": "Таль Ашер", "role": "подпольный хирург", "portrait": "npc_c2_01",

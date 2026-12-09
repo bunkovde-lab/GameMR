@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ROLE_LABEL } from '../../core/content';
 import {
-  CASE_RULES, EVIDENCE_TYPES, METHOD_LABEL, absMinute, actionBlocker, actionPermitState, admissibility, analysisBlocker, analysisMinutes, analysisView,
+  CASE_RULES, EVIDENCE_TYPES, METHOD_LABEL, absMinute, actionBlocker, actionMinutes, actionPermitState, admissibility, analysisBlocker, analysisMinutes, analysisView,
   caseApproval, caseDef, caseForecast, casePermitBlocker, caseStatusWord, concludeBlocker, conclusionDef, courtChance, evidenceDef, expertiseBlocker,
   interrogationBlocker, lineVisible, linkStatus, pairBlocker, pairStatus, personAvailable, refFound, refTitle, resolveRef, supportedEdges,
   timedEvidence, timelineComplete, timelineView, workerBlocker, type CaseDef, type ConclusionDef, type LinkStatus,
@@ -75,7 +75,7 @@ function evidenceLinkEffect(game: GameState, f: CaseFile, d: CaseDef, evidenceId
   };
 }
 const KIND_WORD = { field: 'выезд', desk: 'кабинетная работа', lab: 'лаборатория' } as const;
-const CASE_ART: Record<string, string> = { c1: 'case1_registry_office', c2: 'case2_clinic', c3: 'case3_lab' };
+const CASE_ART: Record<string, string> = { c1: 'case1_registry_office', c2: 'case2_clinic', c3: 'case3_lab', c4: 'lottery_registry' };
 const minutesLeft = (game: GameState, doneAt: number) => Math.max(0, doneAt - absMinute(game));
 const chanceWord = (p: number) => (p >= 0.65 ? 'шансы высокие' : p >= 0.4 ? 'шансы средние' : 'шансы низкие');
 /** ART-010: значок вида улики; при отсутствии файла — значок из общего набора. */
@@ -183,13 +183,14 @@ function CaseView({ game, f, onOpenIncident }: { game: GameState; f: CaseFile; o
 
 function SandboxCaseSummary({ game, f, d }: { game: GameState; f: CaseFile; d: CaseDef }) {
   const next = caseNextStep(game, f);
-  const checked = f.evidence.filter((e) => e.analysis !== 'none').length;
+  const checked = f.evidence.filter((e) => !['none', 'inconclusive'].includes(e.analysis)).length;
   const working = d.hypotheses.find((h) => h.id === f.working);
   return (
     <dl className="sandbox-case-summary" data-testid="sandbox-case-summary">
       <div><dt>Что произошло</dt><dd>{houseText(d.summary)}</dd></div>
       <div><dt>Что установлено</dt><dd>Проверено улик: {checked} из {f.evidence.length}; действий выполнено: {f.actionsDone.length}; подтверждённых сопоставлений: {supportedEdges(game, f)}.</dd></div>
       <div><dt>Главный вопрос</dt><dd>{working ? `Подтверждают ли материалы рабочую версию «${working.title}» или опровергают её?` : 'Какая из версий подтверждается проверенными уликами и реконструкцией?'}</dd></div>
+      {!!f.overturned?.length && f.status === 'open' && <div><dt>Пересмотр</dt><dd>Опровергнуто заключений: {f.overturned.length}. Проверенные материалы сохранены.</dd></div>}
       <div><dt>Следующий шаг</dt><dd>{next?.text ?? 'Материалы дела собраны. Итог уже вынесен; новые события открываются на карте.'}</dd></div>
     </dl>
   );
@@ -509,7 +510,7 @@ function Actions({ game, f, d, onOpenIncident }: { game: GameState; f: CaseFile;
     <div className="career" data-testid="case-actions">
       <p className="hint">Следственные действия добывают новые улики. Закрытые записи Домов и обыски требуют разрешения: ордер выдаёт суд, допуск — Дом. Запрос стоит пошлину и рассматривается до часа; отказ возможен.</p>
       <div className="card-grid">
-        {d.actions.filter((a) => !a.sandboxOnly || game.mode === 'sandbox').map((a) => <ActionCard key={a.id} game={game} f={f} d={d} id={a.id} onOpenIncident={onOpenIncident} />)}
+        {d.actions.filter((a) => (!a.sandboxOnly || game.mode === 'sandbox') && (!a.requiresReview || f.overturned?.length)).map((a) => <ActionCard key={a.id} game={game} f={f} d={d} id={a.id} onOpenIncident={onOpenIncident} />)}
       </div>
     </div>
   );
@@ -529,10 +530,10 @@ function ActionCard({ game, f, d, id, onOpenIncident }: { game: GameState; f: Ca
   const fee = a.permit ? POLITICS.permits[a.permit].fee : 0;
   const permitName = a.permit === 'judicial' ? 'ордер суда' : `допуск: ${houseById(a.houseId ?? '')?.label}`;
   const denied = game.politics.permits.filter((p) => p.caseId === f.id && p.actionId === a.id && p.status === 'denied').length;
-  const allFound = a.reveals.every((r) => f.evidence.some((e) => e.id === r));
+  const allFound = a.reveals.length > 0 && a.reveals.every((r) => f.evidence.some((e) => e.id === r));
   return (
     <article className={`sq-card action-card${done ? ' done' : ''}`} data-testid={`action-${a.id}`}>
-      <header><b>{a.label}</b><span className="tag">{KIND_WORD[a.kind]} · {a.minutes} мин</span></header>
+      <header><b>{a.label}</b><span className="tag">{KIND_WORD[a.kind]}{!sandboxField && ` · ${actionMinutes(game, a, who || undefined)} мин`}</span></header>
       {a.hint && <small className="muted">{sandboxField && d.id === 'c1' && a.id === 'a_search'
         ? 'Если отряд найдёт Кера, его можно будет допросить лично. Посредник сможет передать только запись.'
         : a.hint}</small>}
@@ -732,7 +733,7 @@ function Conclusion({ game, f, d, onContinue }: { game: GameState; f: CaseFile; 
   return (
     <div className="career" data-testid="conclusion">
       <p className="hint">Прогноз говорит о пригодности доказательств, а не о том, какая версия верна. Учитываются только улики, которые вы вручную добавили в доказательную базу версии на доске. {game.sandbox ? 'Проверяйте связи и реконструкцию: игра не выбирает верное заключение за вас.' : 'Обвинить можно и по ошибочной версии: истина может вскрыться позже.'}</p>
-      {game.sandbox && <p className="warn" data-testid="sandbox-conclusion-warning"><b>Перед заключением.</b> Полный или частичный итог открывает следующий район. Ошибочное итоговое заключение будет опровергнуто: улики, связи, действия, допросы и события текущего дела начнутся заново. Ранения, ресурсы, купленные слоты и прошлые районы сохранятся. Неудача отдельного выезда дело не перезапускает.</p>}
+      {game.sandbox && <p className="warn" data-testid="sandbox-conclusion-warning"><b>Перед заключением.</b> Решение повлияет на район и дальнейшие события. Если суд опровергнет версию, материалы сохранятся и откроется независимая проверка.</p>}
       {f.decision?.court === 'returned' && <p className="warn">Суд продолжения вернул прошлое обвинение. Укрепите доказательства или выберите другое решение.</p>}
       <div className="table-scroll">
         <table className="staff-table" data-testid="forecast">
@@ -762,7 +763,7 @@ function Conclusion({ game, f, d, onContinue }: { game: GameState; f: CaseFile; 
       {cur ? (
         <div className="sq-card confirm" data-testid="confirm-box">
           <p><b>{cur.label}{cur.kind === 'charge' ? ` по версии «${d.hypotheses.find((h) => h.id === hyp)?.title}»` : ''}?</b></p>
-          <small className="muted">Решение необратимо. {game.sandbox && 'Ошибка перезапустит материалы текущего дела, но не покажет правильный ответ. '}{cur.hint}{cur.kind === 'charge' ? ' Суд может вернуть обвинение, если доказательств мало или они сомнительны.' : ''}</small>
+          <small className="muted">Решение необратимо. {game.sandbox && 'В случае пересмотра проверенные материалы останутся в деле. '}{cur.hint}{cur.kind === 'charge' ? ' Суд может вернуть обвинение, если доказательств мало или они сомнительны.' : ''}</small>
           <span className="row-actions">
             <button className="btn primary" onClick={() => decide(cur)} data-testid="confirm-decision">Подтвердить</button>
             <button className="btn" onClick={() => setConfirm(null)}>Отмена</button>
@@ -778,7 +779,7 @@ function Conclusion({ game, f, d, onContinue }: { game: GameState; f: CaseFile; 
                   {c.label}{!game.sandbox && c.money ? ` · ${c.money > 0 ? '+' : ''}${formatRe(c.money * 100)} РЕ` : ''}
                 </button>
                 <small className={why ? 'why' : 'muted'}><span className="tag">{KIND_TAG[c.kind]}</span> {why ?? (game.sandbox && d.id === 'c1' && c.id === 'discipline'
-                  ? 'Норис Сал предлагает оформить исчезновение как сбой учёта. Дело будет закрыто без обвинения.'
+                  ? 'Норис Сал предлагает оформить исчезновение как сбой учёта. Суд может отменить такое закрытие.'
                   : c.hint)}</small>
               </div>
             );
@@ -853,9 +854,9 @@ function CaseHelp({ onClose, sandbox }: { onClose: () => void; sandbox: boolean 
         <li><b>Добывайте новые сведения.</b> «Действия» — выезды и запросы (некоторым нужен ордер суда или допуск Дома). {sandbox && 'Полевое действие сначала создаёт событие на карте: кабинетный сотрудник для него не нужен. '}«Допросы» — люди отвечают на вопросы, когда у вас есть улики, на которые можно сослаться. Усиленный допрос быстрее, но суд может исключить такие показания.</li>
         <li><b>Соберите доказательную базу на доске.</b> Проверка сама показывает, как улика относится к версиям. Затем добавьте её в базу выбранной версии: только так она учитывается в заключении. «Не влияет» — проверка завершена, отношения к версии нет. «Результат неясен» — нужна повторная проверка. Доска не говорит, какая версия верна: решаете вы.</li>
         <li><b>Усильте дело (по желанию).</b> Сопоставьте две улики между собой и восстановите порядок событий в «Реконструкции». Это повышает шансы в суде.</li>
-        <li><b>Вынесите заключение.</b> Для обвинения нужно минимум 3 проверенные и допустимые улики, подтверждающие одну версию. {sandbox ? 'Полный или частичный итог открывает следующий район. Ошибочное итоговое заключение опровергается и перезапускает только материалы текущего дела; правильный ответ не раскрывается.' : 'Суд может вернуть обвинение, а ошибочное решение может вскрыться через пару смен.'}</li>
+        <li><b>Вынесите заключение.</b> Для обвинения нужно минимум 3 проверенные и допустимые улики, подтверждающие одну версию. {sandbox ? 'Решение меняет обстановку в городе. После пересмотра улики и связи сохраняются, а независимая проверка помогает найти основание для другого решения.' : 'Суд может вернуть обвинение, а ошибочное решение может вскрыться через пару смен.'}</li>
       </ol>
-      <p className="note"><b>Сколько времени.</b> {sandbox ? 'Время непрерывно, смен нет. Окна расследования, отправки и решений ставят игру на автопаузу; ручную паузу ставите и снимаете вы сами. Неудачный выезд создаёт альтернативную ветвь, а не перезапускает дело.' : 'Дело не нужно раскрывать за одну смену: оно остаётся открытым, а начатая работа доделывается к следующей смене. Подгоняют только события кампании: предложения Домов и сроки особых операций.'}</p>
+      <p className="note"><b>Сколько времени.</b> {sandbox ? 'Дежурства сменяются автоматически. Окна расследования, отправки и решений ставят игру на автопаузу; ручную паузу ставите и снимаете вы сами. Неудачный выезд создаёт альтернативную ветвь, а не перезапускает дело.' : 'Дело не нужно раскрывать за одну смену: оно остаётся открытым, а начатая работа доделывается к следующей смене. Подгоняют только события кампании: предложения Домов и сроки особых операций.'}</p>
       <p className="note">Внутри дела всегда есть подсказка «Следующий шаг» и шесть учебных шагов первого дела. Обучение можно скрыть.</p>
     </Modal>
   );

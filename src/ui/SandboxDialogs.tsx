@@ -1,4 +1,6 @@
 import type { GameState } from '../core/types';
+import { caseDef } from '../core/investigations';
+import { ArtSlot } from './art';
 import { dispatch } from '../store';
 import { Modal } from './Modal';
 
@@ -9,15 +11,16 @@ export function SandboxResultDialog({ game }: { game: GameState }) {
   return (
     <Modal
       title={result.title}
-      subtitle={`Дело №${result.caseId === 'c1' ? '418' : '431'} · Песочница`}
+      subtitle={`Дело №${caseDef(result.caseId)?.number ?? '—'} · Песочница`}
       onClose={acknowledge}
       testId="sandbox-result"
       footer={<button className="btn primary" onClick={acknowledge} data-testid="ack-sandbox-result">Продолжить</button>}
     >
+      {result.caseId === 'c4' && <ArtSlot artKey="lottery_court" label="Зал рассмотрения дела" className="op-art short" />}
       <p>{result.text}</p>
       {result.episode && <section className="sandbox-story-episode" data-testid="sandbox-episode"><h3 className="section-title">Сюжетный эпизод</h3><p>{result.episode}</p></section>}
       {result.complication && <p className="warn" data-testid="sandbox-complication"><b>Осложнение.</b> {result.complication}</p>}
-      {result.outcome === 'error' && <p className="hint">Новая попытка уже доступна на карте. Провал отдельного выезда по-прежнему не перезапускает дело.</p>}
+      {result.outcome === 'error' && <p className="hint">Откройте материалы в разделе «Расследования». В действиях появилась независимая проверка.</p>}
     </Modal>
   );
 }

@@ -34,6 +34,7 @@ const RAIN_LAYERS = [
 ] as const;
 const WIND = 0.12; // наклон струй (доля по x на единицу y)
 const QUALITY_SCALE: Record<Quality, number> = { 0: 0.35, 1: 0.6, 2: 1 };
+const FRAME_PIXELS: Record<Quality, number> = { 0: 960 * 540, 1: 1280 * 720, 2: 1600 * 900 };
 
 /**
  * Слои художника (дождь на стекле, луч с пылью, разряд молнии) — отдельные DOM-элементы с CSS-анимацией:
@@ -103,9 +104,10 @@ export class MenuAtmosphere {
 
   /** Размер сцены в CSS-пикселях; холст получает ограниченное разрешение. */
   resize(cssW: number, cssH: number, devicePixelRatio = window.devicePixelRatio || 1) {
-    this.dpr = Math.min(devicePixelRatio, this.quality === 2 ? 1.5 : 1);
     this.w = Math.max(1, Math.round(cssW));
     this.h = Math.max(1, Math.round(cssH));
+    const budgetDpr = Math.sqrt(FRAME_PIXELS[this.quality] / (this.w * this.h));
+    this.dpr = Math.min(devicePixelRatio, budgetDpr, this.quality === 2 ? 1.5 : 1);
     this.canvas.width = Math.round(this.w * this.dpr);
     this.canvas.height = Math.round(this.h * this.dpr);
     this.populate();
@@ -136,13 +138,17 @@ export class MenuAtmosphere {
     if (this.running || document.hidden) return;
     this.running = true;
     this.last = performance.now();
+    let paintedAt = 0;
     const step = (now: number) => {
       if (!this.running) return;
       const dt = Math.min(64, now - this.last);
       this.last = now;
       this.track(dt);
       this.update(dt);
-      this.draw();
+      if (this.quality > 0 || now - paintedAt >= 29 || this.flash > 0) {
+        this.draw();
+        paintedAt = now;
+      }
       this.frame = requestAnimationFrame(step);
     };
     this.frame = requestAnimationFrame(step);
@@ -151,7 +157,7 @@ export class MenuAtmosphere {
   /** Автоматическое снижение качества на медленных устройствах (композиция не меняется). */
   private track(dt: number) {
     this.frameTimes.push(dt);
-    if (this.frameTimes.length < 90) return;
+    if (this.frameTimes.length < 36) return;
     const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
     this.frameTimes = [];
     if (avg > 24 && this.quality > 0) {

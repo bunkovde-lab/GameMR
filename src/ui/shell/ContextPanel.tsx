@@ -86,7 +86,7 @@ function IncidentCard({ game, id, onPreview, onSelect, onOpenDispatch, onOpenCas
             <dl>
               <dt>Цель выезда</dt><dd>{purpose}</dd>
               <dt>Результат успеха</dt><dd className="good">{def.successText}</dd>
-              <dt>Последствие провала</dt><dd className="warn">{def.failureText} Дело не перезапускается.</dd>
+              <dt>Последствие провала</dt><dd className="warn">{def.failureText}</dd>
             </dl>
           </section>
         );

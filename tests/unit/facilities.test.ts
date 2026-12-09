@@ -78,7 +78,7 @@ describe('W7 infrastructure (ТЗ §9.1)', () => {
 
   it('upgrades need free money after reserves; locked objects explain why', () => {
     const s = started();
-    expect(upgradeBlocker(s, 'detention')).toMatch(/W9/);
+    expect(upgradeBlocker(s, 'detention')).toMatch(/Предельный уровень/);
     s.economy.balance = 4000;
     expect(upgradeBlocker(s, 'lab')).toMatch(/свободных средств/);
   });

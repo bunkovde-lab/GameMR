@@ -54,7 +54,7 @@ describe('ART-009 портреты кандидатов', async () => {
 
   it('12 файлов на 12 имён пула, утверждены, хеши совпадают, игровые копии есть', () => {
     expect(cands).toHaveLength(12);
-    rules.names.forEach((name, i) => {
+    rules.names.slice(0, cands.length).forEach((name, i) => {
       const n = String(i + 1).padStart(2, '0');
       const a = cands.find((x) => x.id === `ART009_CANDIDATE_C${n}`)!;
       expect(a.role).toContain(name);

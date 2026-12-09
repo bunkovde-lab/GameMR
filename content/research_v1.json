@@ -21,7 +21,7 @@
     { "id": "forecast_model", "label": "Модель оперативного прогноза", "branch": "analytics", "stages": 2, "costPerStage": 3, "reagentsPerStage": 0, "roles": ["analyst", "investigator"], "requires": [], "labLevel": 1,
       "result": "Диапазон прогноза выезда уже на 5 п.п. с каждой стороны.", "effect": { "forecastNarrow": 0.05 } },
     { "id": "uzel", "label": "«Узел»", "branch": "analytics", "stages": 3, "costPerStage": 4, "reagentsPerStage": 0, "roles": ["analyst", "investigator"], "requires": ["forecast_model"], "labLevel": 1,
-      "result": "Сопоставление улик нескольких дел. Заработает в расследованиях (W9)." },
+      "result": "Сопоставление улик разных дел. В песочнице расширяет окно реагирования и вдвое ускоряет поиск платежей по делу №462." },
     { "id": "mirror_m", "label": "«Зеркало-М»", "branch": "counterintel", "stages": 3, "costPerStage": 5, "reagentsPerStage": 1, "roles": ["investigator", "analyst"], "requires": ["forecast_model"], "labLevel": 1,
       "result": "Открывает изготовление набора защиты «Зеркало-М».", "fabricate": { "typeId": "mirror_kit", "cost": 5, "reagents": 1, "units": 1 } },
     { "id": "district_contacts", "label": "Сеть районных информаторов", "branch": "counterintel", "sandboxOnly": true, "stages": 3, "costPerStage": 4, "reagentsPerStage": 0, "roles": ["analyst", "investigator"], "requires": ["uzel"], "labLevel": 2,

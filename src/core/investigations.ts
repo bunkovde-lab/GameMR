@@ -1,5 +1,7 @@
 import { hasEffect } from './career';
 import casesFile from '../../content/cases_v1.json';
+import sandboxCases from '../../content/sandbox_cases_v1.json';
+import { isDone } from './research';
 import { INCIDENT_TEMPLATES, toCents } from './content';
 import { hasFlag, setFlag } from './flags';
 import { POLITICS, applyDelta, coalitionStrong, hasAccess, houseById, recentViolations } from './politics';
@@ -23,7 +25,7 @@ export interface EvidenceDef {
   bears: Record<string, Bearing>; forged?: boolean; fakeBears?: Record<string, Bearing>; resultText: string; fakeText?: string;
 }
 export interface LineDef {
-  id: string; method: InterrogationMethod; text: string; needs?: string[]; reveals?: string; setsFlag?: string;
+  id: string; method: InterrogationMethod; text: string; needs?: string[]; reveals?: string; setsFlag?: string; needsFlag?: string;
   standing?: Record<string, number>; violation?: boolean;
 }
 export interface PersonDef {
@@ -32,13 +34,15 @@ export interface PersonDef {
 export interface ActionDef {
   id: string; label: string; kind: 'field' | 'desk' | 'lab'; minutes: number; permit?: 'judicial' | 'interagency'; houseId?: string;
   sandboxOnly?: boolean; requires?: string[]; reveals: string[]; weak?: string; hint?: string; flagIfBy?: { shift: number; flag: string };
+  researchFast?: string; requiresReview?: boolean; confirms?: string[];
+  staffStatement?: { staffId: string; flag: string; text: string; evidenceId?: string };
 }
 export interface EdgeDef { a: string; b: string; question: string; insight: string }
 export interface Effect {
   trust?: number; safety?: number; standing?: Record<string, number>; coalition?: Record<string, number>; violation?: boolean; money?: number; text?: string;
 }
 export interface ConclusionDef {
-  id: string; kind: 'charge' | 'final' | 'close'; label: string; hint: string; hypotheses?: string[]; needsEdges?: number; needsFlag?: string;
+  id: string; kind: 'charge' | 'final' | 'close'; label: string; hint: string; hypotheses?: string[]; needsEdges?: number; needsFlag?: string; needsEvidence?: string[];
   money?: number; effects?: Effect; flags?: string[]; reveal?: Effect; strong?: boolean;
 }
 export interface CaseDef {
@@ -67,7 +71,8 @@ export const CASE_RULES = casesFile.rules as unknown as Rules;
 export const CASES = casesFile.cases as unknown as CaseDef[];
 export const EVIDENCE_TYPES = casesFile.evidenceTypes as Record<string, string>;
 export const METHOD_LABEL = casesFile.methods as Record<InterrogationMethod, string>;
-export const caseDef = (id: string) => CASES.find((c) => c.id === id);
+const SANDBOX_CASES = sandboxCases as unknown as CaseDef[];
+export const caseDef = (id: string) => CASES.find((c) => c.id === id) ?? SANDBOX_CASES.find((c) => c.id === id);
 export const evidenceDef = (c: CaseDef, id: string) => c.evidence.find((e) => e.id === id);
 export const personDef = (c: CaseDef, id: string) => c.persons.find((p) => p.id === id);
 export const actionDef = (c: CaseDef, id: string) => c.actions.find((a) => a.id === id);
@@ -111,9 +116,9 @@ const checked = (ev: CaseEvidence | undefined) => !!ev && ev.analysis !== 'none'
 export function openCaseFromReport(s: GameState, report: Pick<OperationReport, 'incidentId' | 'memberIds' | 'tasks'>, templateId: string, log: Log): CaseFile | null {
   const incident = s.incidents.find((i) => i.id === report.incidentId);
   const def = s.mode === 'sandbox'
-    ? CASES.find((c) => c.id === incident?.sandbox?.caseId && c.templateId === templateId)
+    ? caseDef(incident?.sandbox?.caseId ?? '')
     : CASES.find((c) => c.templateId === templateId && s.shift >= c.fromShift && s.shift <= c.toShift);
-  if (!def || caseFile(s, def.id)) return null;
+  if (!def || def.templateId !== templateId || caseFile(s, def.id)) return null;
   const scene = def.evidence.filter((e) => e.origin === 'scene');
   const kept = report.tasks.find((t) => t.label === 'Сохранность улик')?.result ?? 'done';
   const n = kept === 'done' ? scene.length : kept === 'partial' ? Math.max(1, scene.length - 1) : Math.ceil(scene.length / 2);
@@ -237,8 +242,9 @@ export function actionBlocker(s: GameState, caseId: string, actionId: string, st
   const d = caseDef(caseId)!;
   const a = actionDef(d, actionId);
   if (!a || (a.sandboxOnly && s.mode !== 'sandbox')) return 'Нет такого действия.';
+  if (a.requiresReview && !f.overturned?.length) return 'Доступно после пересмотра заключения.';
   if (f.actionsDone.includes(a.id)) return 'Уже выполнено.';
-  if (a.reveals.every((id) => found(f, id))) return 'Эти сведения уже есть в деле.';
+  if (a.reveals.length && a.reveals.every((id) => found(f, id))) return 'Эти сведения уже есть в деле.';
   if (taskOn(f, a.id)) return 'Уже выполняется.';
   const missing = (a.requires ?? []).filter((r) => !refFound(s, caseId, r));
   if (missing.length) return `Нужно: ${missing.map((r) => `«${refTitle(s, caseId, r)}»`).join(', ')}.`;
@@ -253,7 +259,7 @@ export function startAction(s: GameState, caseId: string, actionId: string, staf
   const a = actionDef(caseDef(caseId)!, actionId)!;
   const permit = s.politics.permits.find((p) => p.caseId === caseId && p.actionId === actionId && p.status === 'granted');
   if (permit) permit.status = 'used';
-  f.tasks.push({ kind: 'action', target: a.id, staffId, doneAt: absMinute(s) + deskDuration(s, a.minutes, staffId) });
+  f.tasks.push({ kind: 'action', target: a.id, staffId, doneAt: absMinute(s) + actionMinutes(s, a, staffId) });
 }
 
 /** Завершение полевого действия после реального выезда в песочнице; использует общие улики и флаги дела. */
@@ -265,6 +271,11 @@ export function completeFieldAction(s: GameState, caseId: string, actionId: stri
   reveal(s, f, d, a.reveals, log, questionable ? { questionable: true, note: 'Получено по альтернативному каналу или с неполной цепочкой хранения.' } : {});
   if (a.flagIfBy && !fallback && (s.mode === 'sandbox' || s.shift <= a.flagIfBy.shift)) setFlag(s, a.flagIfBy.flag);
   log('case_action', `Дело №${d.number}: ${a.label.toLowerCase()} — выполнено после выезда.`);
+}
+
+export function actionMinutes(s: GameState, action: ActionDef, staffId?: string): number {
+  const fast = action.researchFast && isDone(s, action.researchFast);
+  return deskDuration(s, action.minutes * (fast ? 0.5 : 1), staffId);
 }
 
 // ---------- Анализ ----------
@@ -320,7 +331,8 @@ function analyze(s: GameState, f: CaseFile, ev: CaseEvidence, def: EvidenceDef, 
 export const personAvailable = (s: GameState, f: CaseFile, p: PersonDef) =>
   (p.requires ?? []).every((r) => refFound(s, f.id, r)) && (!p.requiresFlag || hasFlag(s, p.requiresFlag));
 /** Вопрос открывается только после нужных улик (сценарий §9: не после нескольких нажатий). Предъявлять можно только проверенное. */
-export const lineVisible = (s: GameState, f: CaseFile, line: LineDef) => (line.needs ?? []).every((r) => refFound(s, f.id, r));
+export const lineVisible = (s: GameState, f: CaseFile, line: LineDef) => (!line.needsFlag || hasFlag(s, line.needsFlag))
+  && (line.needs ?? []).every((r) => refFound(s, f.id, r));
 
 export function interrogationBlocker(s: GameState, caseId: string, personId: string, lineId: string, staffId?: string): string | null {
   const why = openBlocker(s, caseId);
@@ -368,6 +380,19 @@ function completeTask(s: GameState, f: CaseFile, t: CaseTask, log: Log) {
     f.actionsDone.push(a.id);
     log('case_action', `Дело №${d.number}: ${a.label.toLowerCase()} — выполнено.`, ids);
     reveal(s, f, d, a.reveals, log, a.weak ? { questionable: true, note: a.weak } : {});
+    for (const id of a.confirms ?? []) {
+      reveal(s, f, d, [id], log);
+      const ev = found(f, id);
+      if (!ev) continue;
+      ev.questionable = false;
+      delete ev.custodyNote;
+    }
+    const statement = a.staffStatement;
+    if (statement?.staffId === t.staffId) {
+      setFlag(s, statement.flag);
+      reveal(s, f, d, [statement.evidenceId], log);
+      log('case_statement', statement.text, ids);
+    }
     if (a.flagIfBy && s.shift <= a.flagIfBy.shift) setFlag(s, a.flagIfBy.flag);
     return;
   }
@@ -521,6 +546,8 @@ export function courtChance(s: GameState, f: CaseFile, hypothesisId: string): nu
   return clamp(C.min, C.max, C.base + C.perExtra * (fc.admissibleSupported - CASE_RULES.chargeMin) - C.perQuestionable * fc.questionable + C.perEdge * fc.edges);
 }
 
+export const conclusionKey = (id: string, hypothesisId?: string) => hypothesisId ? `${id}:${hypothesisId}` : id;
+
 export function concludeBlocker(s: GameState, caseId: string, conclusionId: string, hypothesisId?: string): string | null {
   const f = caseFile(s, caseId);
   const d = caseDef(caseId);
@@ -531,6 +558,9 @@ export function concludeBlocker(s: GameState, caseId: string, conclusionId: stri
     return 'Сначала завершите все связанные с делом выезды.';
   const c = conclusionDef(d, conclusionId);
   if (!c) return 'Нет такого решения.';
+  if (f.overturned?.includes(conclusionKey(c.id, c.kind === 'charge' ? hypothesisId : undefined))) return 'Суд уже опроверг это заключение. Проверьте другую версию.';
+  const missingEvidence = c.needsEvidence?.find((r) => !refFound(s, f.id, r));
+  if (missingEvidence) return `Сначала получите улику «${refTitle(s, f.id, missingEvidence)}».`;
   if (c.needsFlag && !hasFlag(s, c.needsFlag)) return conclusionNeedText(c.needsFlag);
   if (c.needsEdges && supportedEdges(s, f) < c.needsEdges) return `Нужно подтверждённых сопоставлений улик: ${c.needsEdges}.`;
   if (c.money && c.money < 0 && s.economy.balance < toCents(-c.money)) return 'Недостаточно средств.';

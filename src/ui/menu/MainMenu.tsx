@@ -6,6 +6,7 @@ import { bootResult, getGame, notify, replaceGame, sandboxBootResult } from '../
 import { Modal } from '../Modal';
 import { SavesPanel } from '../SettingsDialog';
 import { MusicSettings } from '../audio/MusicSettings';
+import { MenuAmbience } from '../audio/MenuAmbience';
 import { MenuAtmosphere } from './atmosphere';
 import { MENU_ASSETS, missingMenuArt } from './menuAssets';
 import { SCENE, SCENE_H, SCENE_W, loadFxPrefs, saveFxPrefs, type FxPrefs } from './menuScene';
@@ -312,6 +313,7 @@ function MenuScene({ prefs, box }: { prefs: FxPrefs; box: CoverBox }) {
 
   return (
     <div className="m00b-stage" aria-hidden="true">
+      <MenuAmbience />
       <div className="m00b-scene" ref={sceneRef} style={{ width: box.w, height: box.h, left: box.x, top: box.y }} data-testid="menu-scene">
         {MENU_ASSETS.background ? (
           <img className="m00b-bg" src={MENU_ASSETS.background} alt="" draggable={false} />
@@ -367,7 +369,7 @@ function MenuSettings({ prefs, onPrefs, sessionLive, onClose, onLoaded }: {
           <>
             <MusicSettings />
             <p className="m00b-muted">
-              Звуки дождя, грома и помещения ещё не поставлены художником — когда файлы появятся, их громкость будет настраиваться здесь же.
+              Эта громкость действует и на звуки кабинета, дождя и грозы в главном меню.
             </p>
           </>
         )}

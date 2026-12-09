@@ -1,5 +1,6 @@
 import { DISPATCH_COST, dutyTacticGuidance } from '../../core/content';
 import { civilianRiskWord, tacticById } from '../../core/dispatch';
+import { caseDef, caseFile } from '../../core/investigations';
 import { nextSettlementAt, sandboxDistricts } from '../../core/sandboxCity';
 import { quickSandboxPlan } from '../../core/sandboxDispatch';
 import { formatRe, isOpen } from '../../core/selectors';
@@ -14,6 +15,7 @@ interface Props {
   onPlan: (id: string) => void;
   onDirectorate: () => void;
   onStaff: () => void;
+  onOpenCase: () => void;
   onDone: () => void;
 }
 
@@ -35,7 +37,7 @@ export function SandboxQuickDispatch({ game, incident, onDone }: { game: GameSta
   );
 }
 
-export function SandboxBriefing({ game, onIncident, onDistrict, onPlan, onDirectorate, onStaff, onDone }: Props) {
+export function SandboxBriefing({ game, onIncident, onDistrict, onPlan, onDirectorate, onStaff, onOpenCase, onDone }: Props) {
   const calls = game.incidents.filter((i) => ['new', 'acknowledged', 'escalated'].includes(i.state))
     .sort((a, b) => severity[b.severity] - severity[a.severity] || a.deadlineMinute - b.deadlineMinute);
   const enRoute = game.incidents.filter((i) => ['assigned', 'en_route', 'on_scene'].includes(i.state) && isOpen(i));
@@ -43,12 +45,21 @@ export function SandboxBriefing({ game, onIncident, onDistrict, onPlan, onDirect
   const watch = sandboxDistricts(game).filter((d) => d.threat >= 35 || d.safety < 55)
     .sort((a, b) => b.threat - a.threat).slice(0, 2);
   const working = game.research.filter((p) => ['active', 'queued', 'blocked_inputs', 'blocked_staff'].includes(p.status));
+  const activeCase = game.sandbox && !game.sandbox.rewardedCases.includes(game.sandbox.activeCaseId)
+    ? caseDef(game.sandbox.activeCaseId) : undefined;
+  const opener = activeCase && !caseFile(game, activeCase.id)
+    ? calls.find((i) => i.sandbox?.caseId === activeCase.id) : undefined;
   const latest = game.reports.at(-1);
   const summary = latest?.sandboxSummary;
   const worst = summary?.pressure.filter((d) => d.delta > 0).sort((a, b) => b.delta - a.delta)[0];
   return (
     <div className="sandbox-briefing" data-testid="sandbox-briefing">
       <p className="hint">{ready.length ? `Готовы: ${ready.map((q) => q.name).join(', ')}` : 'Готовых отрядов сейчас нет'} · {enRoute.length} на задании</p>
+      {activeCase && (
+        <button className="btn wide" onClick={opener ? () => onIncident(opener.id) : onOpenCase} data-testid="brief-current-case">
+          №{activeCase.number} · {opener ? 'Открыть вызов дела' : activeCase.title}
+        </button>
+      )}
       {calls.length ? calls.map((inc) => (
         <article className="sq-card sandbox-call-row" key={inc.id}>
           <button className="btn wide" onClick={() => onIncident(inc.id)} data-testid={`brief-call-${inc.id}`}>{inc.title}</button>

@@ -136,7 +136,7 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
                 <span className="tag good">Цель: {SANDBOX_GOAL_LABEL[goal]}</span>
                 <p><b>Цель выезда.</b> {purpose}</p>
                 <p><b>Успех.</b> {def.successText}</p>
-                <p><b>Провал.</b> {def.failureText} Откроется альтернативная ветвь, а не перезапуск дела.</p>
+                <p><b>Провал.</b> {def.failureText}</p>
                 <small className="muted">Тактику ниже выбираете отдельно: она определяет, как отряд выполнит эту цель.</small>
               </section>
             );

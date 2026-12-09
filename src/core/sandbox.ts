@@ -1,9 +1,11 @@
 import sandboxFile from '../../content/sandbox_v1.json';
 import { createInitialState, DEFAULT_SEED } from './state';
 import { dutyTemplateFor, SQUADS_DEMO, toCents, type DutyTemplateDef } from './content';
-import { actionDef, caseDef, caseFile, completeFieldAction, courtChance } from './investigations';
+import { actionDef, caseDef, caseFile, completeFieldAction, conclusionKey, courtChance } from './investigations';
 import { districtById } from './map/mapConfig';
 import { nextFloat, nextInt } from './rng';
+import { applyDelta } from './politics';
+import type { Stage } from './operations';
 import { isOpen, formatRe } from './selectors';
 import { earlyWarning } from './facilities';
 import { RESEARCH, isDone } from './research';
@@ -15,6 +17,9 @@ import type {
 
 interface SandboxEventDef {
   caseId: string;
+  art?: string;
+  stages?: Stage[];
+  aftermath?: { success: number; failure: number };
   actionId?: string;
   templateId: string;
   title: string;
@@ -232,7 +237,7 @@ export function spawnSandboxEvent(s: GameState, eventId: string, fallback = fals
     deadlineType: 'branch',
     deadlineMinute: s.minute + deadline + (ready ? 0 : 60),
     createdShift: s.shift,
-    sandbox: { eventId, caseId: def.caseId, ...(def.actionId ? { actionId: def.actionId } : {}), attempt: run.attempts, fallback },
+    sandbox: { eventId, caseId: def.caseId, ...(def.actionId ? { actionId: def.actionId } : {}), attempt: run.attempts, fallback, ...(def.art ? { art: def.art } : {}) },
   };
   s.incidents.push(inc);
   log(s, 'sandbox_event', `${inc.title}: ${fallback && def.fallbackPurpose ? def.fallbackPurpose : def.purpose}`);
@@ -500,6 +505,11 @@ export function checkSandboxDefeat(s: GameState) {
 
 function spawnFailureBranch(s: GameState, inc: Incident) {
   const link = inc.sandbox!;
+  if (link.caseId === 'c4' && link.fallback && link.actionId) {
+    completeFieldAction(s, link.caseId, link.actionId, (type, text, ids) => log(s, type, text, ids), { questionable: true, fallback: true });
+    log(s, 'sandbox_branch', 'Путь к оригиналу закрыт. В деле остались косвенные материалы. Их можно сверить с независимыми копиями.');
+    return;
+  }
   const run = s.sandbox!.caseRuns[link.caseId]!;
   run.failures += 1;
   const next = spawnSandboxEvent(s, link.eventId, true);
@@ -591,6 +601,13 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
   if (!link) return;
   const def = sandboxEventDef(link.eventId)!;
   const success = report.outcome !== 'failure';
+  if (def.aftermath) {
+    const zone = s.districts.find((d) => d.id === inc.districtId)!;
+    const delta = report.outcome === 'success' ? def.aftermath.success : success ? 0 : def.aftermath.failure;
+    zone.threat = limitCity(zone.threat - delta);
+    zone.civilianTrust = limitCity(zone.civilianTrust + delta);
+    log(s, 'sandbox_story_aftermath', `${inc.title}: ${success ? def.successText : def.failureText}`);
+  }
   report.findings = [...(report.findings ?? []), success && link.fallback
     ? 'Сведения получены по обходному пути. Источник отмечен в материалах дела.'
     : success ? def.successText : def.failureText];
@@ -615,6 +632,11 @@ export function resolveSandboxOperation(s: GameState, report: OperationReport) {
   const f = caseFile(s, link.caseId);
   if (!f || f.status !== 'open') return;
   if (success) {
+    if (link.eventId === 'c4-witness' && !link.fallback && report.memberIds.includes('p1')
+      && report.decisions.some((choice) => choice.optionId === 'witness_protect')) {
+      setFlag(s, 'c4_mara_escort');
+      report.findings.push('Мара Касс дождалась сестры Лины у входа. Обе согласились говорить с Дирекцией.');
+    }
     completeFieldAction(s, link.caseId, link.actionId, (type, text, ids) => log(s, type, text, ids), {
       questionable: report.outcome === 'partial' || link.fallback,
       fallback: link.fallback,
@@ -634,7 +656,17 @@ export function expireDutyIncident(s: GameState, inc: Incident) {
 /** Просроченный вызов дела ведёт в другую ветвь, а не к перезапуску. */
 export function expireSandboxIncident(s: GameState, inc: Incident) {
   if (!inc.sandbox || !s.sandbox) return;
-  if (inc.sandbox.eventId === 'c1-open' || inc.sandbox.eventId === 'c2-open') {
+  const def = sandboxEventDef(inc.sandbox.eventId);
+  if (def?.aftermath) {
+    inc.state = 'expired';
+    const zone = s.districts.find((d) => d.id === inc.districtId)!;
+    zone.threat = limitCity(zone.threat - def.aftermath.failure);
+    zone.civilianTrust = limitCity(zone.civilianTrust + def.aftermath.failure);
+    log(s, 'sandbox_story_aftermath', def.failureText);
+    return;
+  }
+  if (inc.sandbox.eventId === 'c1-open' || inc.sandbox.eventId === 'c2-open'
+    || (inc.sandbox.eventId === 'c4-open' && inc.sandbox.fallback)) {
     inc.deadlineMinute += SANDBOX_CYCLE_MINUTES;
     return;
   }
@@ -685,23 +717,30 @@ export function advanceSandboxMinute(s: GameState) {
   checkSandboxProgression(s);
 
   if (sb.duty.nextAt === null && s.minute >= SANDBOX_CYCLE_MINUTES) sb.duty.nextAt = s.minute;
-  if (!sb.defeatReason) advanceDuty(s);
+  if (!sb.defeatReason && !advanceSandboxStory(s)) advanceDuty(s);
 }
 
-function resetSandboxCase(s: GameState, caseId: string) {
+function advanceSandboxStory(s: GameState): boolean {
   const sb = s.sandbox!;
-  sb.caseRuns[caseId]!.attempts += 1;
-  s.investigations.cases = s.investigations.cases.filter((f) => f.id !== caseId);
-  s.incidents = s.incidents.filter((i) => i.sandbox?.caseId !== caseId);
-  s.politics.permits = s.politics.permits.filter((p) => p.caseId !== caseId);
-  s.campaign.flags = s.campaign.flags.filter((f) => !f.startsWith(`${caseId}_`));
-  sb.result = null;
-  const opener = Object.keys(DATA.events).find((id) => DATA.events[id]!.caseId === caseId && !DATA.events[id]!.actionId);
-  if (opener) spawnSandboxEvent(s, opener);
-  log(s, 'sandbox_case_restart', `Дело №${caseDef(caseId)!.number}: материалы и события сформированы заново; последствия для людей и города сохранены.`);
+  if (sb.result) return false;
+  // Сессии из предыдущей версии тоже получают следующее дело, без пересоздания города.
+  if (sb.rewardedCases.includes('c2') && !sb.rewardedCases.includes('c4') && !sb.caseRuns.c4) {
+    sb.activeCaseId = 'c4';
+    spawnSandboxEvent(s, 'c4-open');
+    s.paused = true;
+    return true;
+  }
+  const file = caseFile(s, 'c4');
+  if (!file?.decision || !sb.rewardedCases.includes(file.id) || s.shift < file.decision.shift + 2) return false;
+  const eventId = file.decision.conclusionId === 'settle' ? 'c4-deal'
+    : file.decision.hypothesisId === 'sale' ? 'c4-audit' : 'c4-contested';
+  if (s.incidents.some((i) => i.sandbox?.eventId === eventId)) return false;
+  spawnSandboxEvent(s, eventId);
+  s.paused = true;
+  return true;
 }
 
-/** Отдельный итог вместо кампанских отложенных разоблачений: верный/частичный ответ открывает район, ошибочный перезапускает дело. */
+/** Итоги меняют город; пересмотр оставляет материалы для следующего обоснованного решения. */
 export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: string, hypothesisId?: string) {
   const sb = s.sandbox!;
   const f = caseFile(s, caseId)!;
@@ -730,7 +769,11 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
   if (outcome === 'error') {
     stats.casesFailed += 1;
     changeVitals(s, { order: -2, legitimacy: -8, readiness: -4 });
-    resetSandboxCase(s, caseId);
+    f.status = 'open';
+    (f.overturned ??= []).push(conclusionKey(conclusionId, c.kind === 'charge' ? hypothesisId : undefined));
+    sb.caseRuns[caseId] ??= { attempts: 0, failures: 0 };
+    sb.caseRuns[caseId].attempts += 1;
+    sb.caseRuns[caseId].failures += 1;
     const text = sandboxCaseDef(caseId)!.error;
     sb.result = { caseId, outcome, title: text.title, text: text.text };
     s.paused = true;
@@ -748,7 +791,14 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
     addUnique(sb.controlledDistricts, cd.districtId);
     const zone = s.districts.find((d) => d.id === cd.districtId);
     if (zone) zone.threat = limitCity(zone.threat - (outcome === 'full' ? 25 : 10));
-    if (outcome === 'full') {
+    if (caseId === 'c4' && zone) {
+      const deal = conclusionId === 'settle';
+      zone.civilianTrust = limitCity(zone.civilianTrust + (deal ? -4 : 6));
+      zone.safety = limitCity(zone.safety + (deal ? 5 : 2));
+      applyDelta(s, { standing: deal ? { h6: 10 } : outcome === 'full' ? { h2: -10, h6: -6 } : { h2: -3 } }, () => {}, '');
+      post(s, toCents(outcome === 'full' ? 20 : deal ? 6 : 10), `Дело №${d.number}: расчёт`);
+      changeVitals(s, { order: deal ? 6 : 9, legitimacy: deal ? -4 : outcome === 'full' ? 9 : 3 });
+    } else if (outcome === 'full') {
       post(s, toCents(20), `Дело №${d.number}: полная награда`);
       changeVitals(s, { order: 12, legitimacy: 8, readiness: 5 });
     } else {
@@ -760,12 +810,13 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
     if (cd.nextCaseId) {
       sb.activeCaseId = cd.nextCaseId;
       const next = sandboxCaseDef(cd.nextCaseId)!;
+      const newlyUnlocked = !sb.unlockedDistricts.includes(next.districtId);
       addUnique(sb.unlockedDistricts, next.districtId);
       ensureProgression(s);
       sb.progression!.nextDistrict = nextSandboxDistrict(sb);
       stats.districtsOpened = sb.unlockedDistricts.length;
       if (cd.nextEventId && !s.incidents.some((i) => i.sandbox?.eventId === cd.nextEventId && isOpen(i))) spawnSandboxEvent(s, cd.nextEventId);
-      log(s, 'sandbox_district_unlocked', `Открыт район: ${districtById(next.districtId)!.name}. Активно дело №${caseDef(cd.nextCaseId)!.number}.`);
+      log(s, newlyUnlocked ? 'sandbox_district_unlocked' : 'sandbox_case_next', `${newlyUnlocked ? `Открыт район: ${districtById(next.districtId)!.name}. ` : ''}Активно дело №${caseDef(cd.nextCaseId)!.number}.`);
     }
   }
   const text = sandboxCaseDef(caseId)![outcome];
@@ -775,7 +826,12 @@ export function concludeSandboxCase(s: GameState, caseId: string, conclusionId: 
       : f.evidence.some((e) => e.id === 'e07')
         ? 'У Дирекции осталась запись Кера. Лично допросить его не удалось.'
         : 'К завершению дела местонахождение Кера оставалось неизвестным.' : '';
-  const episode = [ker, 'episode' in text ? text.episode : undefined].filter(Boolean).join(' ');
+  const lottery = caseId === 'c4' ? [
+    conclusionId === 'settle' ? 'Граждан вернут по гарантии Дома. Пока клиника исполняет условия, семьи второго списка требуют ответа.'
+      : outcome === 'partial' ? 'Поданные заявления защищены. Семьи, которых взяли взамен, возвращаются с отдельной жалобой.' : '',
+    hasFlag(s, 'c4_irma_spoke') ? 'В протокол вошло признание Ирмы Весс. Она осталась в Дирекции и согласилась отвечать за старую подпись.' : '',
+  ].filter(Boolean).join(' ') : '';
+  const episode = [ker, lottery, 'episode' in text ? text.episode : undefined].filter(Boolean).join(' ');
   sb.result = {
     caseId,
     outcome,

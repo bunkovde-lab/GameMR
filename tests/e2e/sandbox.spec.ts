@@ -198,3 +198,49 @@ test('sandbox briefing dispatches a routine call and displays new artwork', asyn
   await expect.poll(() => face.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   expect(missing).toEqual([]);
 });
+
+test('the sandbox beta opens the Second Lottery, processes desk work and resolves the case', async ({ page }, info) => {
+  test.skip(info.project.name !== 'pc-1366', 'Полный сюжетный маршрут на одном эталонном экране');
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await page.getByTestId('menu-sandbox').click();
+  await page.getByTestId('open-settings').click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: 'sandbox_lottery.json',
+    mimeType: 'application/json',
+    buffer: readFileSync('test-results/fixtures/sandbox_lottery.json'),
+  });
+  await expect(page.getByTestId('settings')).toHaveCount(0);
+  await page.getByTestId('sandbox-dock-toggle').click();
+  await page.getByTestId('brief-current-case').click();
+  const card = page.getByTestId('right-panel');
+  await expect(card.getByTestId('inc-hero')).toHaveAttribute('data-art', 'lottery_registry');
+  await card.getByTestId('open-dispatch').click();
+  await page.getByTestId('pick-axon').click();
+  await page.getByTestId('tactic-recon').click();
+  await page.getByTestId('confirm-dispatch').click();
+  await page.getByTestId('sandbox-wait').click();
+  await page.getByTestId('report-open-case').click();
+  if (await page.getByTestId('case-help-close').count()) await page.getByTestId('case-help-close').click();
+  await expect(page.getByTestId('case-c4')).toBeVisible();
+  await page.getByTestId('case-mode-actions').click();
+  const compare = page.getByTestId('action-start-compare');
+  for (let i = 0; i < 3 && await compare.isDisabled(); i++) await page.getByTestId('sandbox-wait').click();
+  await compare.click();
+  await page.getByTestId('sandbox-wait').click();
+  await expect(page.getByTestId('action-compare')).toContainText('Выполнено');
+  await page.getByTestId('action-start-terms').click();
+  await page.getByTestId('sandbox-wait').click();
+  await expect(page.getByTestId('action-terms')).toContainText('Выполнено');
+  await page.getByTestId('case-mode-conclusion').click();
+  await page.getByTestId('decide-settle').click();
+  await page.getByTestId('confirm-decision').click();
+  const result = page.getByTestId('sandbox-result');
+  await expect(result.getByTestId('art-lottery_court')).toBeVisible();
+  await expect(result).toContainText('№462');
+  await expect(result).toContainText('Граждан вернут по гарантии Дома');
+  await result.getByTestId('ack-sandbox-result').click();
+  await expect(page.getByTestId('case-status')).toHaveText('Принять гарантию клиники');
+  expect(errors).toEqual([]);
+});

@@ -8,7 +8,7 @@ import { Icon } from '../Icon';
 import { SandboxBriefing } from './SandboxBriefing';
 
 /** Статус сценария, покупка слота, статистика и прогрессия — без кампанских целей. */
-export function SandboxDock({ onOpenCase, ...briefing }: Omit<ComponentProps<typeof SandboxBriefing>, 'onDone'> & { onOpenCase: () => void }) {
+export function SandboxDock({ onOpenCase, ...briefing }: Omit<ComponentProps<typeof SandboxBriefing>, 'onDone'>) {
   const { game } = briefing;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'briefing' | 'status' | 'stats' | 'records'>('briefing');
@@ -43,7 +43,7 @@ export function SandboxDock({ onOpenCase, ...briefing }: Omit<ComponentProps<typ
               )}
             </div>
 
-            {tab === 'briefing' && <SandboxBriefing {...briefing} onDone={() => setOpen(false)} />}
+            {tab === 'briefing' && <SandboxBriefing {...briefing} onOpenCase={onOpenCase} onDone={() => setOpen(false)} />}
             {tab === 'status' && (
               <>
                 <h3 className="section-title">{active ? 'Активное дело' : 'Сюжетный эпизод завершён'}</h3>

@@ -10,7 +10,7 @@
     ] },
     { "id": "lab", "label": "Лабораторный комплекс", "levels": [
       { "level": 1, "upkeep": 0, "gives": "1 исследовательская ячейка.", "effect": { "researchCells": 1 } },
-      { "level": 2, "upkeep": 1, "cost": 16, "shifts": 2, "gives": "2 ячейки. Ячейка без исследователя и реагентов не работает (W7, часть 2).", "effect": { "researchCells": 2 } },
+      { "level": 2, "upkeep": 1, "cost": 16, "shifts": 2, "gives": "2 исследовательские ячейки. Заблаговременно назначьте сотрудника и обеспечьте реагенты.", "effect": { "researchCells": 2 } },
       { "level": 3, "upkeep": 2, "cost": 26, "shifts": 3, "gives": "3 ячейки, экспериментальный протокол.", "effect": { "researchCells": 3 } }
     ] },
     { "id": "medical", "label": "Медицинский блок", "levels": [
@@ -25,7 +25,7 @@
     { "id": "detention", "label": "Изолятор и допросы", "levels": [
       { "level": 1, "upkeep": 0, "gives": "2 камеры для содержания и работы со свидетелями." },
       { "level": 2, "sandboxOnly": true, "art": "facility_witness_suite", "upkeep": 1, "cost": 16, "shifts": 2, "gives": "Зал защищённых показаний. Допрос занимает на 15 минут меньше." }
-    ], "lockedNote": "Улучшение откроется вместе с расследованиями (W9)." },
+    ], "lockedNote": "Предельный уровень кампании." },
     { "id": "tech", "label": "Технический сектор", "levels": [
       { "level": 1, "upkeep": 0, "gives": "Ремонт 1 повреждённой единицы снаряжения за смену.", "effect": { "repairs": 1 } },
       { "level": 2, "upkeep": 1, "cost": 14, "shifts": 2, "gives": "Ремонт 2 единиц за смену, вторая монтажная бригада.", "effect": { "repairs": 2, "buildSlots": 1 } },
@@ -38,6 +38,6 @@
     { "id": "archive", "label": "Архив и хранилище", "levels": [
       { "level": 1, "upkeep": 0, "gives": "Служебный архив и хранение улик." },
       { "level": 2, "sandboxOnly": true, "upkeep": 1, "cost": 14, "shifts": 2, "gives": "Цифровой индекс ускоряет проверку улик." }
-    ], "lockedNote": "Улучшение откроется вместе с расследованиями (W9)." }
+    ], "lockedNote": "Предельный уровень кампании." }
   ]
 }

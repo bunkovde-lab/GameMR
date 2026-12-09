@@ -60,8 +60,13 @@ export function caseNextStep(s: GameState, f: CaseFile): NextStep | null {
   const fieldEvent = s.incidents.find((i) => isOpen(i) && i.sandbox?.caseId === f.id);
   if (fieldEvent) return {
     tab: 'actions', ...(fieldEvent.sandbox!.actionId ? { target: fieldEvent.sandbox!.actionId } : {}), incidentId: fieldEvent.id,
-    text: `На карте ждёт выезд «${fieldEvent.title}». Перейдите к событию и отправьте отряд: цель и последствия указаны на карточке.`,
+    text: ['assigned', 'en_route', 'on_scene'].includes(fieldEvent.state)
+      ? `Отряд выполняет выезд «${fieldEvent.title}». До ближайшего решения или отчёта можно перейти кнопкой «До события».`
+      : `На карте ждёт выезд «${fieldEvent.title}». Перейдите к событию и отправьте отряд: цель и последствия указаны на карточке.`,
   };
+
+  const review = d.actions.find((a) => a.requiresReview && !actionBlocker(s, f.id, a.id));
+  if (review) return { tab: 'actions', target: review.id, text: `«${review.label}» восстановит цепочку хранения. Материалы текущего дела доступны на доске.` };
 
   const fresh = f.evidence.find((e) => e.analysis === 'none' && !busy(f, e.id) && !analysisBlocker(s, f.id, e.id));
   if (fresh) return { tab: 'board', target: fresh.id, text: `Проверьте улику «${title(fresh.id)}»: на доске нажмите на неё и выберите сотрудника. Пока улика не проверена, на неё нельзя опереться.` };

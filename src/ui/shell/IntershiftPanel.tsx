@@ -55,7 +55,9 @@ export function IntershiftPanel({ game }: { game: GameState }) {
         {offers.map((offer) => {
           const district = game.districts.find((d) => d.id === offer.districtId);
           const report = game.operationReports.find((r) => r.id === offer.reportId);
-          const lines = report ? debriefLines(report.memberIds, report.outcome !== 'success') : [];
+          const speakers = report ? game.staff.filter((p) => report.memberIds.includes(p.id)
+            && !['dead', 'missing', 'critical'].includes(p.health)).map((p) => p.id) : [];
+          const lines = report ? debriefLines(speakers, report.outcome !== 'success') : [];
           return (
             <article className="intershift-card" key={offer.lane} data-testid={`intershift-offer-${offer.lane}`}>
               <header>

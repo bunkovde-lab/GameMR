@@ -167,7 +167,7 @@ svg.icon {
   .app-shell > .nav { grid-area: nav; }
   .squads .panel-header { flex-wrap: wrap; padding-top: 8px; }
   .squad-list { flex-direction: column; overflow-x: hidden; overflow-y: auto; padding: 6px 8px 8px; }
-  .squad-list > .squad-item { flex: 1 1 0; min-height: 60px; max-height: 120px; }
+  .squad-list > .squad-item { flex: 1 0 auto; min-height: 60px; max-height: 120px; }
   .squad-list .squad { align-self: stretch; }
   /* Карточка справа ложится поверх колонки групп (и лишь краем — на карту), а не на город. */
   .app-shell > .workspace { z-index: 4; } /* рамка панели групп — z-index 3; карточка, заходящая на колонку групп, — поверх её рамки */
@@ -179,7 +179,7 @@ svg.icon {
   .squad-list > .squad-item { min-height: 44px; }
 }
 .squad-list { list-style: none; margin: 0; padding: 4px 8px 8px; display: flex; gap: 8px; overflow-x: auto; flex: 1; }
-.squad-item { flex: 1 0 150px; display: flex; }
+.squad-item { flex: 1 0 230px; display: flex; }
 .squad {
   flex: 1; min-width: 0; text-align: left; display: flex; align-items: center; gap: 10px; min-height: var(--tap);
   border: 1px solid var(--stroke2); border-radius: 10px; padding: 6px 10px; background: var(--raised);
@@ -201,6 +201,7 @@ svg.icon {
 /* Состав отряда: лица бойцов стоят на самой карточке справа, на свободном месте (данные — из состояния игры). */
 .squad-item { container: squad / inline-size; }
 .squad-list .squad {
+  --squad-face-size: 50px;
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 1fr 1fr; column-gap: 10px; row-gap: 1px;
   grid-template-areas: 'banner name members' 'banner meta members';
 }
@@ -211,6 +212,17 @@ svg.icon {
 .squad-members { grid-area: members; align-self: center; display: flex; align-items: center; gap: 5px; min-width: 0; }
 .sq-member { position: relative; flex: none; display: grid; width: 40px; }
 .sq-member .portrait.xs { width: 40px; height: 40px; font-size: 14px; }
+.squad-list .sq-member, .squad-list .sq-member .portrait.xs { width: var(--squad-face-size); }
+.squad-list .sq-member .portrait.xs { height: var(--squad-face-size); }
+.sq-member.sq-commander .portrait.xs {
+  border: 2px solid var(--gold-light);
+  box-shadow: 0 0 0 1px #4a3415, 0 0 6px #e6c58d66;
+}
+.sq-command-badge {
+  position: absolute; top: 2px; left: 2px; z-index: 3; display: grid; place-items: center;
+  width: 13px; height: 13px; border-radius: 3px; color: var(--gold-light); background: #211706;
+}
+.sq-command-badge .icon { width: 10px; height: 10px; }
 .sq-badge {
   position: absolute; top: -3px; right: -4px; z-index: 3; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center;
   font: 700 9px/1 var(--font-ui); color: #fff; background: var(--bad); box-shadow: 0 0 0 1px #000, 0 0 4px #e84c50aa;
@@ -225,23 +237,21 @@ svg.icon {
 .sq-fatigue.tone-amber i { background: var(--amber); }
 .sq-fatigue.tone-red i { background: var(--bad); }
 .sq-wounded { color: var(--bad); font-weight: 600; }
-/* Узкая карточка (ПК 1366, планшет): лица меньше и наезжают друг на друга, но остаются на кнопке справа. */
-@container squad (max-width: 250px) {
-  .squad-list .squad { column-gap: 8px; }
-  .squad-members { gap: 0; }
-  .sq-member + .sq-member { margin-left: -8px; }
-  .sq-member, .sq-member .portrait.xs { width: 30px; }
-  .sq-member .portrait.xs { height: 30px; box-shadow: 0 0 0 1px #000; }
-  .squad-meta .cnt, .sq-wounded { display: none; }
+/* На узких высоких карточках состав идёт отдельной строкой. */
+@container squad (max-width: 315px) {
+  .squad-list .squad { --squad-face-size: 44px; column-gap: 8px; }
+  .squad-list .squad .monogram.monogram[class*='banner-'] { width: 36px; }
 }
-/* Самая узкая карточка (планшет): стяг уже, лица мельче — чтобы название отряда читалось целиком. */
-@container squad (max-width: 200px) {
-  .squad-list .squad { column-gap: 6px; padding-right: 8px; }
-  .squad-list .squad .monogram.monogram[class*='banner-'] { width: 34px; }
-  .sq-member, .sq-member .portrait.xs { width: 26px; }
-  .sq-member .portrait.xs { height: 26px; }
-  .sq-member + .sq-member { margin-left: -9px; }
-  .squad-text b { font-size: 14px; }
+@media (min-height: 561px) {
+  @container squad (max-width: 275px) {
+    .squad-list .squad {
+      --squad-face-size: clamp(29px, 16cqi, 42px);
+      min-height: 86px;
+      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas: 'banner name' 'banner meta' 'banner members';
+    }
+  }
 }
 
 .overlay { position: fixed; inset: 0; z-index: 20; background: #05080dcc; display: grid; place-items: center; grid-template-columns: minmax(0, 1fr); padding: 12px; }
@@ -281,14 +291,14 @@ svg.icon {
   .squad-text .cnt { display: none; }
   .squad-text b { font-size: 13px; }
   /* Телефон: имя сверху, ниже статус; лица справа на кнопке. */
-  .squad-list .squad { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name members' 'meta members'; column-gap: 6px; }
+  .squad-list .squad { --squad-face-size: 32px; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name members' 'meta members'; column-gap: 6px; }
   .squad-meta { font-size: 11px; }
-  .sq-member, .sq-member .portrait.xs { width: 24px; }
-  .sq-member .portrait.xs { height: 24px; font-size: 9px; }
+  .squad-list .squad-members { gap: 3px; }
+  .squad-list .sq-member .portrait.xs { font-size: 11px; }
   .sq-fatigue { height: 3px; left: 1px; right: 1px; bottom: 1px; }
   .sq-badge { width: 11px; height: 11px; font-size: 7px; top: -2px; right: -3px; }
   .sq-wounded { display: none; }
-  .squad-item { flex-basis: 156px; }
+  .squad-item { flex-basis: 172px; }
 }
 
 /* ---------- W3: карта ---------- */
@@ -985,13 +995,13 @@ td.bad { color: var(--bad); }
 .pips i.on { background: var(--gold); box-shadow: 0 0 4px #c9a46a88; }
 
 /* Дерево навыков: ветки — колонки, навыки — значки, связанные линией по ступеням. */
-.skill-tree { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.skill-tree { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 104px), 1fr)); gap: 12px; }
 .skill-branch { display: grid; gap: 10px; align-content: start; padding: 12px 10px; border: 1px solid var(--stroke2); border-radius: var(--radius); background: #0000002e; }
-.skill-branch header { display: grid; gap: 2px; text-align: center; }
+.skill-branch header { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; text-align: center; }
 .skill-branch header b { font-family: var(--font-title); font-weight: 400; font-size: 17px; color: var(--gold-light); }
 .skill-branch header small { color: var(--muted); font-size: 12px; }
 .skill-path { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; justify-items: center; }
-.skill-caption { max-width: 150px; text-align: center; font-size: 13px; line-height: 1.25; }
+.skill-caption { width: 100%; max-width: 150px; overflow-wrap: anywhere; text-align: center; font-size: 13px; line-height: 1.25; }
 .skill-node { position: relative; width: 76px; height: 76px; padding: 0; display: grid; place-items: center; border-radius: 14px; border: 2px solid var(--stroke2); background: radial-gradient(circle at 50% 35%, #2a2226, #0d1117 75%); color: var(--gold-light); cursor: pointer; overflow: visible; }
 .skill-node .icon { width: 34px; height: 34px; }
 .skill-node .skill-img { width: 100%; height: 100%; object-fit: cover; border-radius: 12px; }
@@ -1012,7 +1022,7 @@ td.bad { color: var(--bad); }
 .btn.rel-who { justify-content: flex-start; gap: 10px; padding: 2px 8px 2px 2px; background: transparent; border-color: transparent; box-shadow: none; text-align: left; }
 .btn.rel-who:disabled { opacity: 1; }
 .btn.rel-who:hover:not(:disabled) { border-color: var(--gold); }
-.rel-meter { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; align-items: center; }
+.rel-meter { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
 .rel-meter small { font-size: 12px; color: var(--muted); }
 .rel-meter small.good { color: var(--green); }
 .rel-meter small.bad { color: var(--bad); }
@@ -1031,7 +1041,6 @@ td.bad { color: var(--bad); }
   .skill-branch header b { font-size: 14px; }
   .skill-node { width: 60px; height: 60px; }
   .skill-caption { font-size: 12px; }
-  .rel-meter { grid-template-columns: 96px 1fr auto; }
 }
 .cabinet-side { display: grid; gap: 8px; align-content: start; position: sticky; top: 0; }
 .cabinet-side .person-picker { position: static; }
@@ -1087,7 +1096,7 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 .cab-dev .skill-branch { padding: 8px 4px; gap: 8px; }
 .cab-dev .skill-branch header b { font-size: 13px; line-height: 1.2; }
 .cab-dev .skill-path { gap: 16px; }
-.tile-step { position: relative; display: grid; justify-items: center; gap: 4px; }
+.tile-step { position: relative; display: grid; justify-items: center; width: 100%; min-width: 0; gap: 4px; }
 .skill-path .tile-step + .tile-step::before { content: ''; position: absolute; top: -16px; left: 50%; width: 3px; height: 16px; transform: translateX(-50%); background: var(--stroke2); }
 .skill-path .tile-step.st-learned + .tile-step::before { background: var(--green); }
 .cab-dev .skill-node { width: 60px; height: 60px; border-radius: 10px; }
@@ -1113,9 +1122,14 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 .cab-dev .promo { gap: 6px; }
 .cab-dev .promo small { color: var(--muted); font-size: 12px; }
 .rel-rows { display: grid; gap: 6px; }
-.rel-row { display: grid; grid-template-columns: minmax(130px, 170px) repeat(3, minmax(0, 1fr)); gap: 4px 10px; align-items: center; }
+.cab-relations { container: relations / inline-size; }
+.rel-row { display: grid; grid-template-columns: minmax(115px, 1fr) minmax(0, 2.3fr); gap: 4px 12px; align-items: center; }
 .rel-row.kia { opacity: .7; }
-.rel-row .rel-meter { grid-template-columns: 1fr; gap: 2px; }
+.rel-meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 94px), 1fr)); gap: 6px 10px; min-width: 0; }
+.rel-row .rel-who { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+@container relations (max-width: 490px) {
+  .rel-row { grid-template-columns: minmax(0, 1fr); }
+}
 .rel-row .rel-why { grid-column: 1 / -1; color: var(--muted); font-size: 12px; padding-left: 4px; }
 .cab-sec .history-list { max-height: 180px; overflow-y: auto; }
 @media (max-width: 1250px) {
@@ -1126,11 +1140,9 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
   .cabinet .person-split { grid-template-columns: 1fr; }
   .cabinet-dev { grid-column: auto; }
   .dossier-card .stat-bars { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .rel-row { grid-template-columns: 1fr 1fr 1fr; }
-  .rel-row .rel-who { grid-column: 1 / -1; }
 }
 /* Модификации — та же раскладка, что у развития: ветки по системам организма. */
-.mods-tree { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mods-tree { gap: 6px; }
 .mods-tree .skill-branch { padding: 8px 4px; gap: 8px; }
 .mods-tree .skill-branch header b { font-size: 13px; line-height: 1.2; }
 .mods-tree .skill-branch.innate { background: #0d1a2033; border-color: #2c4651; }
@@ -1140,7 +1152,6 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 .skill-path.loose { gap: 10px; }
 .skill-path.loose .tile-step + .tile-step::before { display: none; }
 .load-meter span { background: var(--cyan); }
-@media (max-width: 950px) { .mods-tree { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Вызовы, связанные с расследованием: золотое свечение и ярлык дела над меткой. */
 .marker.incident.case-link { border-color: var(--gold-light); box-shadow: 0 0 0 3px #0b1118, 0 0 0 5px var(--gold-light), 0 2px 10px #000c; animation: case-glow 2.2s ease-in-out infinite; }

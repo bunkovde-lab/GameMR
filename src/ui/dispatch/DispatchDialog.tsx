@@ -19,6 +19,7 @@ import { Modal } from '../Modal';
 import { Portrait } from '../Portrait';
 import { groupMods } from '../../core/career';
 import { SQUAD_STATUS } from '../labels';
+import { squadCommander } from '../../core/staff';
 import { SquadMember, memberSummary } from '../shell/SquadStrip';
 import { PERMIT_NAME, POLITICS, emergencyRisk, legalRequirement, permitBlocker, requestBlocker, riskWord } from '../../core/politics';
 import { SANDBOX_GOAL_LABEL, sandboxEventFor, sandboxGoalFor } from '../../core/sandbox';
@@ -172,6 +173,7 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
               const r = q.status === 'ready' ? buildRoute(q.currentNodeId, district.serviceNode, game.roadClosures) : null;
               const fit = q.memberIds.filter((id) => !memberBlocker(game, id, q.id)).length;
               const why = q.status !== 'ready' ? SQUAD_STATUS[q.status].label : !r ? 'нет маршрута' : null;
+              const commanderId = squadCommander(game, q)?.id;
               const members = q.memberIds.map((id) => game.staff.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
               return (
                 <li key={q.id}>
@@ -182,9 +184,9 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
                       <small>{why ?? `${fit} чел. · ≈${etaMinutes(r!, 0)} мин`}</small>
                     </span>
                     <span className="squad-members" data-testid={`pick-members-${q.id}`}>
-                      {members.map((p) => <SquadMember key={p.id} p={p} testPrefix="pick-member" />)}
+                      {members.map((p) => <SquadMember key={p.id} p={p} commander={p.id === commanderId} testPrefix="pick-member" />)}
                     </span>
-                    <span className="visually-hidden">. Состав: {members.length ? members.map(memberSummary).join('; ') : 'нет бойцов'}.</span>
+                    <span className="visually-hidden">. Состав: {members.length ? members.map((p) => memberSummary(p, p.id === commanderId)).join('; ') : 'нет бойцов'}.</span>
                   </button>
                 </li>
               );

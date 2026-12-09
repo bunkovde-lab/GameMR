@@ -1,8 +1,10 @@
 import { DISPATCH_RULES } from '../../core/dispatch';
 import { HEALTH_LOG } from '../../core/healthText';
+import { squadCommander } from '../../core/staff';
 import type { GameState, HealthState, Staff } from '../../core/types';
 import { SQUAD_STATUS } from '../labels';
 import { Portrait } from '../Portrait';
+import { Icon } from '../Icon';
 
 const initials = (name: string) => name.split(' ').map((w) => w[0]).join('');
 
@@ -19,15 +21,16 @@ export const fatigueTone = (fatigue: number) => (fatigue >= EXHAUSTED ? 'red' : 
 export const healthTone = (h: HealthState) =>
   WOUNDED.includes(h) ? 'wounded' : h === 'recovering' ? 'recovering' : h === 'dead' || h === 'missing' ? 'lost' : 'ok';
 
-export const memberSummary = (p: Staff) => `${p.name} — ${HEALTH_LOG[p.health]}, усталость ${p.fatigue}%`;
+export const memberSummary = (p: Staff, commander = false) => `${p.name} — ${HEALTH_LOG[p.health]}, усталость ${p.fatigue}%${commander ? ', командир' : ''}`;
 
 /** Лицо бойца в карточке отряда: портрет, значок ранения и полоса усталости под ним. */
-export function SquadMember({ p, testPrefix = 'squad-member' }: { p: Staff; testPrefix?: string }) {
+export function SquadMember({ p, commander = false, testPrefix = 'squad-member' }: { p: Staff; commander?: boolean; testPrefix?: string }) {
   const tone = healthTone(p.health);
   const f = Math.max(0, Math.min(100, p.fatigue));
   return (
-    <span className={`sq-member hp-${tone}`} data-testid={`${testPrefix}-${p.id}`} data-health={p.health} title={memberSummary(p)}>
+    <span className={`sq-member hp-${tone}${commander ? ' sq-commander' : ''}`} data-testid={`${testPrefix}-${p.id}`} data-health={p.health} title={memberSummary(p, commander)}>
       <Portrait id={p.id} name={p.name} health={p.health} size="xs" />
+      {commander && <span className="sq-command-badge" aria-hidden="true"><Icon name="shield" /></span>}
       {tone !== 'ok' && <span className="sq-badge" aria-hidden="true">{tone === 'lost' ? '✕' : '✚'}</span>}
       <span className={`sq-fatigue tone-${fatigueTone(f)}`} aria-hidden="true"><i style={{ width: `${f}%` }} /></span>
     </span>
@@ -47,6 +50,7 @@ export function SquadStrip({ game, selectedId, onSelect }: { game: GameState; se
           const st = SQUAD_STATUS[q.status];
           const members = q.memberIds.map((id) => game.staff.find((p) => p.id === id)!).filter(Boolean);
           const wounded = members.filter((p) => WOUNDED.includes(p.health)).length;
+          const commanderId = q.operation?.commanderId ?? squadCommander(game, q)?.id;
           return (
             <li key={q.id} className="squad-item">
               <button className={`squad tone-${st.tone}${selectedId === q.id ? ' selected' : ''}`} data-testid={`squad-${q.id}`} onClick={() => onSelect(q.id)} aria-pressed={selectedId === q.id}>
@@ -57,10 +61,10 @@ export function SquadStrip({ game, selectedId, onSelect }: { game: GameState; se
                   <span className="cnt">{members.length}/{SLOTS} · </span><span className="status">{st.label}</span>
                   {wounded > 0 && <span className="sq-wounded"> · ранен{wounded > 1 ? 'о' : ''}: {wounded}</span>}
                 </small>
-                <span className="visually-hidden">. Состав: {members.length ? members.map(memberSummary).join('; ') : 'нет бойцов'}.</span>
+                <span className="visually-hidden">. Состав: {members.length ? members.map((p) => memberSummary(p, p.id === commanderId)).join('; ') : 'нет бойцов'}.</span>
               </span>
               <span className="squad-members" data-testid={`squad-members-${q.id}`}>
-                {members.map((p) => <SquadMember key={p.id} p={p} />)}
+                {members.map((p) => <SquadMember key={p.id} p={p} commander={p.id === commanderId} />)}
               </span>
               </button>
             </li>

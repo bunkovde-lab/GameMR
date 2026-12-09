@@ -26,9 +26,14 @@ test('squad cards show member faces with fatigue bars and stay tappable', async 
   const face = (await page.getByTestId('squad-members-axon').locator('.sq-member').first().boundingBox())!;
   expect(face.y + face.height).toBeLessThanOrEqual(card.y + card.height);
   expect(card.height).toBeGreaterThanOrEqual(44);
-  // Лица стоят на самой кнопке справа от названия, а не под ним; пустых рамок нет.
+  // На узкой высокой карточке портреты идут под названием, на широкой — справа.
   const name = (await page.getByTestId('squad-axon').locator('b').boundingBox())!;
-  expect(face.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+  expect(face.x >= name.x + name.width - 1 || face.y >= name.y + name.height - 1).toBe(true);
+  expect(face.width).toBeGreaterThanOrEqual(29);
+  const commander = page.getByTestId('squad-members-axon').locator('.sq-commander');
+  await expect(commander).toHaveCount(1);
+  await expect(commander).toHaveAttribute('title', /командир/);
+  await expect(commander.locator('.portrait')).toHaveCSS('border-top-width', '2px');
   expect(face.x + face.width).toBeLessThanOrEqual(card.x + card.width);
   await expect(strip.locator('.sq-member.empty')).toHaveCount(0);
   // Касание по карточке (в т. ч. по лицу бойца) по-прежнему выбирает отряд.
@@ -46,6 +51,7 @@ test('dispatch window: ready squads show banner and member faces like the main s
   const faces = page.getByTestId('pick-members-axon').locator('[data-testid^="pick-member-"]');
   expect(await faces.count()).toBeGreaterThanOrEqual(1);
   await expect(faces.first().locator('.sq-fatigue i')).toHaveAttribute('style', /width: \d+%/);
+  await expect(pick.locator('.sq-commander .sq-command-badge')).toBeVisible();
   const box = (await pick.boundingBox())!;
   const face = (await faces.last().boundingBox())!;
   expect(face.x + face.width).toBeLessThanOrEqual(box.x + box.width);

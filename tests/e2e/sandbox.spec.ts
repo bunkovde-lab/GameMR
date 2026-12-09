@@ -244,3 +244,51 @@ test('the sandbox beta opens the Second Lottery, processes desk work and resolve
   await expect(page.getByTestId('case-status')).toHaveText('Принять гарантию клиники');
   expect(errors).toEqual([]);
 });
+
+
+test('tablet staff dossier keeps biological tiles and relationship meters in their own columns', async ({ page }, info) => {
+  test.skip(info.project.name !== 'tablet-1194', 'Проверка на двух размерах планшета');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.getByTestId('menu-sandbox').click();
+  const cards = page.getByTestId('squad-members-axon');
+  const faces = cards.locator('.sq-member');
+  await expect(faces).toHaveCount(3);
+  await expect(cards.getByTestId('squad-member-p1')).toHaveClass(/sq-commander/);
+  const boxes = await faces.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().toJSON()));
+  const card = (await page.getByTestId('squad-axon').boundingBox())!;
+  for (const [i, box] of boxes.entries()) {
+    expect(box.width).toBeGreaterThanOrEqual(29);
+    expect(box.right).toBeLessThanOrEqual(card.x + card.width);
+    expect(box.bottom).toBeLessThanOrEqual(card.y + card.height);
+    if (i > 0) expect(box.left).toBeGreaterThan(boxes[i - 1].right);
+  }
+  await page.getByTestId('nav-staff').click();
+  await expect(page.getByTestId('modifications')).toBeVisible();
+  await expect(page.getByTestId('relations-table').locator('.rel-row')).not.toHaveCount(0);
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 1194, height: 834 }]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await page.evaluate(() => {
+      const overflowing: string[] = [];
+      const check = (parentSelector: string, childSelectors: string) => {
+        for (const parent of document.querySelectorAll(parentSelector)) {
+          const bounds = parent.getBoundingClientRect();
+          for (const child of parent.querySelectorAll(childSelectors)) {
+            const range = document.createRange();
+            range.selectNodeContents(child);
+            const rects = child.matches('.skill-node, .skill-badge, .rel-bar')
+              ? [child.getBoundingClientRect()] : Array.from(range.getClientRects());
+            if (rects.some((rect) => rect.left < bounds.left - 1 || rect.right > bounds.right + 1)) {
+              overflowing.push(child.textContent || child.className);
+            }
+          }
+        }
+      };
+      check('.cab-mods .skill-branch, .cab-dev .skill-branch', 'header b, .skill-caption, .skill-node, .skill-badge');
+      check('.rel-meter', 'small, .rel-bar');
+      return overflowing;
+    });
+    expect(overflow, `${viewport.width} × ${viewport.height}`).toEqual([]);
+  }
+});

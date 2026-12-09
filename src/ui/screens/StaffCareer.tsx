@@ -205,7 +205,7 @@ export function Relations({ game, p, onOpen }: { game: GameState; p: Staff; onOp
   const seeds = seedReasons().filter((x) => x.a === p.id || x.b === p.id);
   const A = p.allegiance;
   return (
-    <section className="cab-sec" data-testid="relations" aria-label="Отношения">
+    <section className="cab-sec cab-relations" data-testid="relations" aria-label="Отношения">
       <header className="cab-sec-head">
         <h4>Отношения</h4>
         <small title="Преданность государству, Дому, Дирекции">Государству {A.state} · Дому {A.house} · Дирекции <b data-testid="loyalty-directorate">{A.directorate}</b></small>
@@ -221,9 +221,11 @@ export function Relations({ game, p, onOpen }: { game: GameState; p: Staff; onOp
                   <Portrait id={r.other} name={name(r.other)} health={o?.health} size="xs" />
                   <span className="pick-text"><b>{name(r.other)}</b>{o?.health === 'dead' && <small>архив</small>}</span>
                 </button>
-                <RelMeter label="Доверие" v={r.trust} />
-                <RelMeter label="Сработанность" v={r.teamwork} />
-                <RelMeter label="Лояльность" v={r.loyalty} />
+                <div className="rel-meters">
+                  <RelMeter label="Доверие" v={r.trust} />
+                  <RelMeter label="Сработанность" v={r.teamwork} />
+                  <RelMeter label="Лояльность" v={r.loyalty} />
+                </div>
                 {seed && <small className="rel-why">{seed.why} (до службы)</small>}
               </li>
             );

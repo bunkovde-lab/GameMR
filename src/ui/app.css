@@ -1362,3 +1362,17 @@ img.nav-art { width: 36px; height: 36px; margin: -6px 0; object-fit: contain; fl
 .formation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 6px; margin-top: 8px; }
 .formation-option.btn { display: grid; align-content: start; gap: 5px; padding: 6px; white-space: normal; text-align: left; }
 .formation-option img { width: 100%; aspect-ratio: 1.9; object-fit: cover; border-radius: 3px; }
+
+.intershift { border-block: 1px solid var(--stroke); padding-block: 8px; min-width: 0; }
+.intershift summary { cursor: pointer; color: var(--gold); }
+.intershift-list, .intershift-card, .intershift-option { display: grid; gap: 8px; min-width: 0; }
+.intershift-list { padding-top: 8px; }
+.intershift-card, .intershift-status { margin: 0; padding: 8px; border: 1px solid var(--stroke); border-radius: 8px; }
+.intershift-card header { display: flex; align-items: center; gap: 8px; }
+.intershift-card img { border-radius: 5px; object-fit: cover; flex: none; }
+.intershift-card header > div, .intershift-rest > span { min-width: 0; }
+.intershift-card small, .intershift-status small, .intershift-rest small { display: block; }
+.intershift button { white-space: normal; }
+.intershift-rest { display: flex; align-items: flex-start; gap: 8px; padding: 3px; }
+.intershift-rest input { flex: none; margin-top: 4px; accent-color: var(--gold); }
+.intershift-quote { margin: 0; padding-left: 8px; border-left: 2px solid var(--stroke); }

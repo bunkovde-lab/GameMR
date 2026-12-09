@@ -20,7 +20,7 @@ interface Snapshot {
 }
 
 /** Команды, после которых делается автосохранение (ТЗ §5.4). */
-const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'ANALYZE_EVIDENCE', 'LINK_EVIDENCE', 'UNLINK_EVIDENCE', 'LINK_PAIR', 'INTERROGATE', 'REQUEST_CASE_PERMIT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT', 'SET_DISTRICT_PATROL', 'SET_DISTRICT_SUPPORT', 'WAIT_SANDBOX', 'SET_SANDBOX_PRODUCTION', 'OPEN_DISTRICT_FOLLOW_UP', 'DELEGATE_DUTY_INCIDENT', 'IGNORE_DUTY_INCIDENT'];
+const AUTOSAVE_AFTER: Command['type'][] = ['START_SHIFT', 'ACKNOWLEDGE_INCIDENT', 'ASSIGN_STAFF', 'UNASSIGN_STAFF', 'SWAP_STAFF', 'SET_COMMANDER', 'START_TREATMENT', 'DEEP_CHECK', 'HIRE', 'QUEUE_UPGRADE', 'CANCEL_UPGRADE', 'PRIORITIZE_UPGRADE', 'START_PROJECT', 'CANCEL_PROJECT', 'FABRICATE', 'START_COURSE', 'PROMOTE', 'INSTALL_ORGAN', 'REMOVE_ORGAN', 'DISPATCH_SQUAD', 'END_SHIFT', 'ADVANCE_SHIFT', 'ANALYZE_EVIDENCE', 'LINK_EVIDENCE', 'UNLINK_EVIDENCE', 'LINK_PAIR', 'INTERROGATE', 'REQUEST_CASE_PERMIT', 'CASE_ACTION', 'CONCLUDE_CASE', 'ACK_OPERATION_REPORT', 'BUY_SANDBOX_SQUAD', 'ACK_SANDBOX_RESULT', 'SET_DISTRICT_PATROL', 'SET_DISTRICT_SUPPORT', 'WAIT_SANDBOX', 'SET_SANDBOX_PRODUCTION', 'OPEN_DISTRICT_FOLLOW_UP', 'DELEGATE_DUTY_INCIDENT', 'IGNORE_DUTY_INCIDENT', 'CHOOSE_INTERSHIFT', 'SET_INTERSHIFT_REST'];
 
 let snapshot: Snapshot = { game: createInitialState(), notice: null };
 let noticeId = 0;
@@ -53,7 +53,11 @@ export function dispatch(command: Command): boolean {
   }
   const sandboxDefeated = !before.sandbox?.defeatReason && !!result.state.sandbox?.defeatReason;
   const settled = !!before.sandbox && result.state.shift !== before.shift;
-  if (sandboxDefeated || settled || quickReports.length > 0 || AUTOSAVE_AFTER.includes(command.type)) {
+  const priorWork = before.sandbox?.intershift;
+  const work = result.state.sandbox?.intershift;
+  const intershiftChanged = work && (work.recent.at(-1)?.at !== priorWork?.recent.at(-1)?.at
+    || work.lastReportId !== priorWork?.lastReportId || work.orders.some((order, i) => order.startsAt !== priorWork?.orders[i]?.startsAt));
+  if (sandboxDefeated || settled || intershiftChanged || quickReports.length > 0 || AUTOSAVE_AFTER.includes(command.type)) {
     saveToSlot(autoSlotFor(result.state), result.state).catch((e: Error) => notify('bad', `Автосохранение не удалось: ${e.message}`));
   }
   return true;

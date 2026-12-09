@@ -32,3 +32,21 @@ export function formatRe(cents: number): string {
 /** W9: сотрудник занят анализом или допросом по делу. */
 export const caseTaskOf = (s: GameState, staffId: string) =>
   s.investigations.cases.flatMap((c) => c.tasks).find((t) => t.staffId === staffId);
+
+/** Обещанный визит занимает сотрудника с момента назначения на работу. */
+export const intershiftTaskOf = (s: GameState, staffId: string) =>
+  s.sandbox?.intershift?.orders.find((order) => order.startsAt === undefined && order.staffIds.includes(staffId));
+
+export const intershiftUsesLab = (s: GameState) =>
+  !!s.sandbox?.intershift?.orders.some((order) => order.lane === 'lab');
+
+export function dispatchIntershiftSupport(
+  s: GameState, incident: Incident | undefined, memberIds: string[], commanderId: string,
+) {
+  const work = s.sandbox?.intershift;
+  const kit = !!(incident && (incident.sandbox || incident.duty?.urgent) && (work?.kitUntil ?? 0) > s.minute);
+  const drill = work?.drill;
+  const reliefId = drill && drill.until > s.minute && drill.staffIds.includes(commanderId)
+    && drill.staffIds.every((id) => memberIds.includes(id)) ? drill.staffIds.find((id) => id !== commanderId) : undefined;
+  return { kit, reliefId };
+}

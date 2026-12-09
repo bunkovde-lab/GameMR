@@ -3,7 +3,7 @@ import { toCents } from './content';
 import { researchCells } from './facilities';
 import { nextFloat } from './rng';
 import { dealReagents } from './politics';
-import { caseTaskOf } from './selectors';
+import { caseTaskOf, intershiftTaskOf, intershiftUsesLab } from './selectors';
 import type { GameState, Project, ProjectStatus, ResearchProtocol, Staff, StaffRole } from './types';
 
 /**
@@ -75,6 +75,7 @@ export function researcherBlocker(s: GameState, projectId: string, staffId: stri
   if (['serious_injury', 'critical', 'missing'].includes(p.health)) return 'Не допущен(а) по состоянию.';
   if (researchOf(s, p.id)) return 'Ведёт другой проект.';
   if (p.training) return 'На курсе.';
+  if (intershiftTaskOf(s, p.id)) return 'Занят(а) на пересменке.';
   if (caseTaskOf(s, p.id)) return 'Работает по делу.';
   if (s.medical.patients.some((x) => x.staffId === p.id)) return 'В клинике.';
   if (s.squads.some((q) => q.memberIds.includes(p.id) && DEPLOYED.includes(q.status))) return 'На задании.';
@@ -98,7 +99,7 @@ export function makeProject(s: GameState, projectId: string, protocol: ResearchP
 
 /** Ячейки лаборатории: идут первые N незавершённых проектов, остальные ждут. */
 export function refreshResearch(s: GameState) {
-  const cells = researchCells(s);
+  const cells = Math.max(0, researchCells(s) - Number(intershiftUsesLab(s)));
   let used = 0;
   for (const p of s.research) {
     if (!isRunning(p)) continue;

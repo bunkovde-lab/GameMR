@@ -1,5 +1,5 @@
 import { DISPATCH_COST, dutyTacticGuidance } from '../../core/content';
-import { civilianRiskWord, tacticById } from '../../core/dispatch';
+import { civilianRiskWord, forecastTerms, tacticById } from '../../core/dispatch';
 import { caseDef, caseFile } from '../../core/investigations';
 import { nextSettlementAt, sandboxDistricts } from '../../core/sandboxCity';
 import { quickSandboxPlan } from '../../core/sandboxDispatch';
@@ -7,6 +7,7 @@ import { formatRe, isOpen } from '../../core/selectors';
 import type { DistrictId, GameState, Incident } from '../../core/types';
 import { dispatch } from '../../store';
 import { SEVERITY_LABEL } from '../labels';
+import { IntershiftPanel } from './IntershiftPanel';
 
 interface Props {
   game: GameState;
@@ -26,9 +27,11 @@ export function SandboxQuickDispatch({ game, incident, onDone }: { game: GameSta
   if (!plan) return null;
   const { draft, eta, forecast } = plan;
   const squad = game.squads.find((q) => q.id === draft.squadId)!;
+  const support = forecastTerms(game, draft).support;
   return (
     <div className="sandbox-recommendation">
       <small>{dutyTacticGuidance(incident, draft.tactic)?.label ?? tacticById(draft.tactic).label} · {Math.round(forecast.low * 100)}–{Math.round(forecast.high * 100)}% · риск группы {plan.risk} · для гражданских {civilianRiskWord(draft.tactic)}</small>
+      {(support.kit || support.reliefId) && <small>{[support.kit && 'Резервный комплект', support.reliefId && 'Подготовленная смена командира'].filter(Boolean).join(' · ')}</small>}
       <button className="btn primary wide" data-testid={`sandbox-quick-${incident.id}`}
         onClick={() => { if (dispatch({ type: 'DISPATCH_SQUAD', ...draft })) onDone?.(); }}>
         Отправить «{squad.name}» · {eta} мин · {formatRe(DISPATCH_COST)} РЕ
@@ -73,6 +76,7 @@ export function SandboxBriefing({ game, onIncident, onDistrict, onPlan, onDirect
           </div>
         </article>
       )) : <p className="hint">Вызовов, требующих решения, сейчас нет.</p>}
+      <IntershiftPanel game={game} />
       {watch.map((d) => <button className="btn wide" key={d.id} onClick={() => onDistrict(d.id)}>{d.name} · угрозы {d.threat}/100</button>)}
       <button className="btn wide" onClick={onDirectorate}>Штаб · {game.construction.length + working.length} работ · расчёт через {nextSettlementAt(game) - game.minute} мин</button>
       {game.staff.some((p) => p.training || game.sandbox?.recovery[p.id]) && <button className="btn wide" onClick={onStaff}>Обучение и восстановление</button>}

@@ -162,6 +162,21 @@ function validateState(s: Record<string, unknown>): string | null {
         || !isObject(sb.city.lastCalls) || !isObject(sb.city.leads) || !Number.isInteger(sb.city.settlementAt))
         return 'неверное состояние города в песочнице';
     }
+    if (sb.intershift !== undefined) {
+      const work = sb.intershift;
+      const lanes = ['debrief', 'district', 'team', 'lab'];
+      const choices = ['review', 'talk', 'visit', 'promise', 'rest', 'drill', 'analysis', 'equipment', 'kit'];
+      if (!isObject(work) || typeof work.autoRest !== 'boolean' || !isObject(work.tips) || !isObject(work.offeredShift)
+        || !Array.isArray(work.offers) || !work.offers.every((o) => isObject(o) && lanes.includes(String(o.lane)) && Number.isInteger(o.until))
+        || !Array.isArray(work.orders) || !work.orders.every((o) => isObject(o) && lanes.includes(String(o.lane)) && choices.includes(String(o.choice))
+          && Array.isArray(o.staffIds) && o.staffIds.every((id) => typeof id === 'string') && Number.isInteger(o.doneAt)
+          && (o.startsAt === undefined || Number.isInteger(o.startsAt)))
+        || !Array.isArray(work.recent) || !work.recent.every((r) => isObject(r) && Number.isInteger(r.at) && typeof r.text === 'string')
+        || (work.kitUntil !== undefined && !Number.isInteger(work.kitUntil))
+        || (work.drill !== undefined && (!isObject(work.drill) || !Array.isArray(work.drill.staffIds) || !Number.isInteger(work.drill.until)))
+        || (work.review !== undefined && (!isObject(work.review) || typeof work.review.caseId !== 'string' || !Number.isInteger(work.review.until))))
+        return 'неверное состояние пересменки';
+    }
     if (typeof sb.activeCaseId !== 'string') return 'нет активного дела песочницы';
   } else if (s.sandbox !== undefined) return 'состояние песочницы без режима песочницы';
   const rng = s.rng as Record<string, unknown> | undefined;

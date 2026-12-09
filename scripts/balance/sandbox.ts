@@ -1,17 +1,23 @@
+import { intershiftOptions } from '../../src/core/intershift';
 import { createSandboxState } from '../../src/core/sandbox';
 import { reduce } from '../../src/core/reduce';
 import { defaultDraft, planDispatch } from '../../src/core/dispatch';
 import { pendingDecision } from '../../src/core/operations';
 import { caseFile } from '../../src/core/investigations';
 import { researcherBlocker } from '../../src/core/research';
-import type { Command, Incident } from '../../src/core/types';
+import type { Command, Incident, IntershiftChoice, IntershiftLane } from '../../src/core/types';
 
 type Strategy = 'operations' | 'districts' | 'research' | 'idle';
+const preferences: Record<IntershiftLane, IntershiftChoice[]> = {
+  debrief: ['review', 'talk'], district: ['visit', 'promise'], team: ['rest', 'drill'], lab: ['analysis', 'equipment', 'kit'],
+};
 
-function run(seed: number, strategy: Strategy, days: number) {
+function run(seed: number, strategy: Strategy, days: number, intershift: boolean) {
   let game = createSandboxState(seed);
   let rejected = 0;
   let waits = 0;
+  const choices: Partial<Record<IntershiftChoice, number>> = {};
+  const ordersByPeriod = [0, 0, 0];
   const send = (command: Command) => {
     const result = reduce(game, command);
     if (!result.ok) return false;
@@ -27,6 +33,7 @@ function run(seed: number, strategy: Strategy, days: number) {
     return false;
   };
 
+  if (intershift) send({ type: 'SET_INTERSHIFT_REST', enabled: true });
   while (game.shift <= days && !game.sandbox!.defeatReason && waits < days * 40) {
     const decision = pendingDecision(game);
     if (decision) {
@@ -99,12 +106,27 @@ function run(seed: number, strategy: Strategy, days: number) {
         dispatch(inc);
       }
     }
+    if (intershift) {
+      for (const offer of game.sandbox!.intershift!.offers) {
+        const pool = intershiftOptions(game, offer).filter((option) => !option.blocker);
+        const labels = preferences[offer.lane];
+        // Compare different decisions on paired seeds so the full simulation covers all lanes.
+        const offset = (seed + Math.floor(game.shift / 3)) % labels.length;
+        const ordered = [...labels.slice(offset), ...labels.slice(0, offset)];
+        const choice = ordered.find((label) => pool.some((option) => option.choice === label));
+        if (!choice) continue;
+        if (send({ type: 'CHOOSE_INTERSHIFT', lane: offer.lane, until: offer.until, choice })) {
+          choices[choice] = (choices[choice] ?? 0) + 1;
+          ordersByPeriod[Math.min(2, Math.floor((game.shift - 1) * 3 / days))]! += 1;
+        } else rejected++;
+      }
+    }
     if (!send({ type: 'WAIT_SANDBOX' })) rejected++;
     waits++;
   }
 
   return {
-    game, strategy, seed, rejected, waits,
+    game, strategy, seed, rejected, waits, choices, ordersByPeriod,
     districts: game.sandbox!.unlockedDistricts.length, order: game.sandbox!.order, cash: game.economy.balance / 100,
     operations: game.operationReports.length, research: game.research.filter((p) => p.status === 'completed').length,
     threat: Math.round(game.districts.filter((d) => game.sandbox!.unlockedDistricts.includes(d.id)).reduce((sum, d) => sum + d.threat, 0) / game.sandbox!.unlockedDistricts.length),
@@ -114,13 +136,19 @@ function run(seed: number, strategy: Strategy, days: number) {
 const mean = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0) / values.length * 10) / 10;
 const seeds = Math.max(1, Number(process.argv[2] ?? 6));
 const days = Math.max(1, Number(process.argv[3] ?? 18));
+const intershift = process.argv.includes('--intershift');
 for (const strategy of ['operations', 'districts', 'research', 'idle'] as Strategy[]) {
-  const runs = Array.from({ length: seeds }, (_, i) => run(2864 + i, strategy, days));
+  if (intershift && strategy === 'idle') continue;
+  const runs = Array.from({ length: seeds }, (_, i) => run(2864 + i, strategy, days, intershift));
   console.log(JSON.stringify({
-    strategy, runs: runs.length, days, finished: runs.filter((r) => r.game.shift > days).length,
+    strategy, intershift, runs: runs.length, days, finished: runs.filter((r) => r.game.shift > days).length,
     defeated: runs.filter((r) => !!r.game.sandbox!.defeatReason).length, rejected: runs.reduce((n, r) => n + r.rejected, 0),
     districts: mean(runs.map((r) => r.districts)), threat: mean(runs.map((r) => r.threat)), order: mean(runs.map((r) => r.order)),
     cash: mean(runs.map((r) => r.cash)), operations: mean(runs.map((r) => r.operations)), research: mean(runs.map((r) => r.research)),
     waits: mean(runs.map((r) => r.waits)),
+    ...(intershift ? {
+      ordersByPeriod: [0, 1, 2].map((period) => mean(runs.map((r) => r.ordersByPeriod[period]!))),
+      choices: Object.fromEntries(Object.values(preferences).flat().map((choice) => [choice, runs.reduce((sum, r) => sum + (r.choices[choice] ?? 0), 0)])),
+    } : {}),
   }));
 }

@@ -6,7 +6,7 @@ import { INCIDENT_TEMPLATES, toCents } from './content';
 import { hasFlag, setFlag } from './flags';
 import { POLITICS, applyDelta, coalitionStrong, hasAccess, houseById, recentViolations } from './politics';
 import { nextFloat } from './rng';
-import { DEPLOYED, caseTaskOf } from './selectors';
+import { DEPLOYED, caseTaskOf, intershiftTaskOf } from './selectors';
 import type {
   AnalysisResult, CaseEvidence, CaseFile, CaseTask, GameState, InterrogationMethod, OperationReport, Permit, StaffRole,
 } from './types';
@@ -148,6 +148,7 @@ export function workerBlocker(s: GameState, staffId: string, roles: StaffRole[])
   if (p.training) return 'На курсе.';
   if (s.medical.patients.some((x) => x.staffId === p.id)) return 'В клинике.';
   if (s.research.some((r) => ['queued', 'active', 'blocked_inputs', 'blocked_staff'].includes(r.status) && r.researcherId === p.id)) return 'Ведёт исследование.';
+  if (intershiftTaskOf(s, p.id)) return 'Занят(а) на пересменке.';
   if (caseTaskOf(s, p.id)) return 'Занят(а) другим делом.';
   if (s.squads.some((q) => q.memberIds.includes(p.id) && DEPLOYED.includes(q.status))) return 'На задании.';
   return null;
@@ -314,7 +315,10 @@ export function startAnalysis(s: GameState, caseId: string, evidenceId: string, 
 
 /** Результат зависит от сотрудника, повторных проверок и внешней экспертизы. Подлог без выявления выглядит как обычная проверка. */
 function analyze(s: GameState, f: CaseFile, ev: CaseEvidence, def: EvidenceDef, analysisStat: number): AnalysisResult {
-  const extra = ev.checks * CASE_RULES.quality.repeatBonus + f.expertiseBonus;
+  const work = s.sandbox?.intershift;
+  const reviewed = work?.review?.caseId === f.id && work.review.until > s.minute && !['confirmed', 'forgery'].includes(ev.analysis);
+  if (reviewed && work) delete work.review;
+  const extra = ev.checks * CASE_RULES.quality.repeatBonus + f.expertiseBonus + (reviewed ? 0.15 : 0);
   ev.checks += 1;
   if (def.forged) {
     if (ev.analysis === 'forgery') return 'forgery';

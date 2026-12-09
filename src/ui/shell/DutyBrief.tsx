@@ -32,6 +32,7 @@ export function DutyBrief({ inc, left, testId = 'duty-brief' }: { inc: Incident;
       <p>{inc.duty.followUp ? 'Устранение источника надолго снизит активность угроз.'
         : <><b>К расследованию не относится.</b> {inc.duty.urgent ? 'На месте нужно выбрать приоритет операции.' : 'Местный наряд может принять вызов.'}</>}</p>
       <p>{inc.duty.followUp ? def.series?.purpose ?? 'Сопоставьте обстановку по известному адресу с предыдущими происшествиями.' : def.description}</p>
+      {inc.duty.contactTip && <p className="good">Сведения от жителей · разведданные +1 · 15 дополнительных минут.</p>}
       <p><b>Чем опасно.</b> {def.threat}</p>
       <p><b>Задача отряда.</b> {inc.duty.followUp ? 'Подтвердить связь и закрыть источник повторных вызовов.' : def.objective}</p>
       {def.bonus && <p>При полном успехе: {[

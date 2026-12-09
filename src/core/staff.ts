@@ -2,6 +2,7 @@ import staffFile from '../../content/staff_v1.json';
 import { toCents } from './content';
 import { candidatesPerVacancy, medicalCapacity } from './facilities';
 import { nextFloat, nextInt } from './rng';
+import { intershiftTaskOf } from './selectors';
 import type {
   Candidate, DossierStatus, GameState, HealthState, MedicalPlanId, Patient, Squad, Staff, StaffRole, Stats,
 } from './types';
@@ -63,6 +64,7 @@ export function treatmentForecast(s: GameState, staffId: string, plan: MedicalPl
   if (!p) blocker = 'Сотрудник не найден.';
   else if (!TREATABLE.includes(injury)) blocker = `${p.name} не нуждается в лечении.`;
   else if (!def.for.includes(injury)) blocker = `План «${def.label}» не показан при этом состоянии.`;
+  else if (intershiftTaskOf(s, staffId)) blocker = `${p.name}: работа на пересменке.`;
   else if (patientOf(s, staffId)) blocker = `${p.name} уже в клинике.`;
   else if (s.squads.some((q) => q.memberIds.includes(staffId) && ['en_route', 'on_scene', 'returning'].includes(q.status))) blocker = `${p.name} на задании.`;
   else if (def.needsCapsule && capsulesUsed(s) >= medicalCapacity(s).capsules) blocker = 'Нет свободной регенерационной капсулы.';

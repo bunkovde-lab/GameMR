@@ -6,7 +6,7 @@ import {
   BRANCHES, PROJECTS, PROTOCOL_IDS, RESEARCH, experimentalFail, fabricateBlocker, projectView, reagentSupply, researcherBlocker,
   stageCost, stagesFor, stored, type ProjectDef,
 } from '../../core/research';
-import { formatRe } from '../../core/selectors';
+import { formatRe, intershiftUsesLab } from '../../core/selectors';
 import type { GameState, ResearchProtocol } from '../../core/types';
 import { dispatch } from '../../store';
 import { artUrl } from '../art';
@@ -18,17 +18,20 @@ const STATUS: Record<string, string> = {
 
 /** W7 (часть 2): Дирекция — Проекты (UI-18). */
 export function ProjectsTab({ game }: { game: GameState }) {
+  const intershift = Number(intershiftUsesLab(game));
+  const labCells = researchCells(game);
   const running = game.research.filter((p) => ['queued', 'active', 'blocked_inputs', 'blocked_staff'].includes(p.status)).length;
   return (
     <div className="career" data-testid="dir-projects">
       <dl className="chips">
-        <div><dt>Ячейки лаборатории</dt><dd data-testid="cells">{Math.min(running, researchCells(game))} / {researchCells(game)}</dd></div>
+        <div><dt>Ячейки лаборатории</dt><dd data-testid="cells">{Math.min(running + intershift, labCells)} / {labCells}</dd></div>
         <div><dt>Реагенты</dt><dd data-testid="reagents">{game.resources.reagents} / {RESEARCH.reagents.cap}</dd></div>
         <div><dt>Поставка</dt><dd>+{reagentSupply(game)} за смену</dd></div>
       </dl>
       <p className="hint">{game.sandbox
         ? 'Этапы идут при каждом расчёте штаба. Исследователь временно выходит из отряда. Реагенты поступают с поставками и с некоторых выездов.'
         : 'Этапы оплачиваются деньгами и реагентами между сменами. Исследователь на время проекта выходит из отряда. Реагенты приходят с поставкой.'}</p>
+      {!!intershift && <p className="hint">Одну ячейку занимает работа с пересменки.</p>}
       <div className="branch-grid">
         {BRANCHES.map((b) => (
           <section key={b} className="sq-card branch" data-testid={`rbranch-${b}`}>

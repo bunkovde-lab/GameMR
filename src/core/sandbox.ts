@@ -6,7 +6,8 @@ import { districtById } from './map/mapConfig';
 import { nextFloat, nextInt } from './rng';
 import { applyDelta } from './politics';
 import type { Stage } from './operations';
-import { isOpen, formatRe } from './selectors';
+import { isOpen, formatRe, intershiftTaskOf } from './selectors';
+import { takeContactTip, updateIntershiftOffers } from './intershift';
 import { earlyWarning } from './facilities';
 import { RESEARCH, isDone } from './research';
 import { canPatrolResolve, cityState, districtActivity, limitCity, patrolDistricts, SANDBOX_CYCLE_MINUTES } from './sandboxCity';
@@ -215,6 +216,7 @@ export function createSandboxState(seed: number = DEFAULT_SEED, records: Sandbox
   for (const d of s.districts) d.threat = Math.round((100 - d.civilianTrust) / 2);
   cityState(s);
   spawnSandboxEvent(s, 'c1-open');
+  updateIntershiftOffers(s);
   return s;
 }
 
@@ -265,6 +267,7 @@ export function startSandboxFieldAction(s: GameState, caseId: string, actionId: 
 function availableSquadMembers(s: GameState) {
   const assigned = new Set(s.squads.flatMap((q) => q.memberIds));
   return s.staff.filter((p) => !assigned.has(p.id) && !p.adaptation && !p.training && !p.home
+    && !intershiftTaskOf(s, p.id)
     && !s.medical.patients.some((x) => x.staffId === p.id)
     && !s.research.some((x) => x.researcherId === p.id && !['completed', 'failed'].includes(x.status))
     && !s.investigations.cases.some((f) => f.tasks.some((t) => t.staffId === p.id))
@@ -387,6 +390,10 @@ function advanceDuty(s: GameState) {
     createdShift: s.shift,
     duty: { kind: def.kind, urgent, rewardRe: def.rewardRe + (urgent ? 5 : 0), ...(def.art ? { art: def.art } : {}) },
   };
+  if (!canPatrolResolve(s, inc) && takeContactTip(s, inc.districtId)) {
+    inc.duty!.contactTip = true;
+    inc.deadlineMinute += 15;
+  }
   s.incidents.push(inc);
   sb.duty.generated += 1;
   city.lastCalls[def.districtId] = def.title;
@@ -412,7 +419,7 @@ export function openDistrictFollowUp(s: GameState, districtId: DistrictId): stri
   const next: Incident = {
     ...source, title: def?.series?.title ?? source.title, id: `duty-${s.nextIds.incident++}`, createdShift: s.shift, state: 'new',
     deadlineMinute: s.minute + DATA.duty.urgentDeadlineMinutes + earlyWarning(s),
-    duty: { ...source.duty, followUp: true, rewardRe: source.duty.rewardRe + 2, art: def?.series?.art ?? source.duty.art },
+    duty: { ...source.duty, followUp: true, contactTip: undefined, rewardRe: source.duty.rewardRe + 2, art: def?.series?.art ?? source.duty.art },
   };
   delete city.leads[districtId];
   s.incidents.push(next);

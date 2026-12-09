@@ -1,7 +1,7 @@
 import { groupMods } from './career';
 import { forecastNarrow, isDone, researchOf } from './research';
 import { permitBlocker } from './politics';
-import { caseTaskOf } from './selectors';
+import { caseTaskOf, dispatchIntershiftSupport, intershiftTaskOf } from './selectors';
 import dispatchFile from '../../content/dispatch_v1.json';
 import { DISPATCH_COST, dutyProfileFor, INCIDENT_TEMPLATES, ROLE_LABEL } from './content';
 import { buildRoute, etaMinutes, type Route } from './map/graph';
@@ -84,6 +84,7 @@ export function memberBlocker(s: GameState, staffId: string, squadId: string): s
   if (pt) return pt.kind === 'implant' ? 'реабилитация после установки органа' : 'на лечении';
   if (p.training) return 'на обучении';
   if (researchOf(s, staffId)) return 'ведёт исследование';
+  if (intershiftTaskOf(s, staffId)) return 'на пересменке';
   if (caseTaskOf(s, staffId)) return 'работает по делу';
   if (p.adaptation > 0) return 'адаптация после найма';
   const other = s.squads.find((q) => q.id !== squadId && q.memberIds.includes(staffId));
@@ -148,7 +149,10 @@ export function recommendedTactic(s: GameState, d: DispatchDraft): TacticId {
   return best;
 }
 
-export interface ForecastTerms { S: number[]; I: number; C: 0 | 1; T: number; G: number; F: number; R: number; A: number; D: number; M: number }
+export interface ForecastTerms {
+  S: number[]; I: number; C: 0 | 1; T: number; G: number; F: number; R: number; A: number; D: number; M: number;
+  support: ReturnType<typeof dispatchIntershiftSupport>;
+}
 
 export function forecastTerms(s: GameState, d: DispatchDraft): ForecastTerms {
   const R_ = DISPATCH_RULES.forecast;
@@ -166,10 +170,13 @@ export function forecastTerms(s: GameState, d: DispatchDraft): ForecastTerms {
   const C: 0 | 1 = members.length > 0 && (standing === [...d.memberIds].sort().join() || mods.cohesion) ? 1 : 0;
   const T = Math.min(2, (prof.tacticFit[d.tactic] ?? 0) + mods.dT);
   const tags = new Set(prof.tags);
-  const G = Math.min(R_.gearMax, mods.dG + d.equipmentIds.filter((id) => {
+  const support = dispatchIntershiftSupport(s, inc, d.memberIds, d.commanderId);
+  const relevantGear = mods.dG + d.equipmentIds.filter((id) => {
     const u = s.equipment.find((e) => e.id === id);
     return u && equipmentType(u.typeId)?.tags.some((t) => tags.has(t));
-  }).length);
+  }).length;
+  if (relevantGear >= R_.gearMax) support.kit = false;
+  const G = Math.min(R_.gearMax, relevantGear + Number(support.kit));
   const avgFatigue = members.length ? members.reduce((a, m) => a + m.fatigue, 0) / members.length : 0;
   const F = Math.min(R_.fatigueMax, Math.floor(avgFatigue / R_.fatiguePerPoint));
   const roles = new Set(members.map((m) => m.role));
@@ -177,7 +184,7 @@ export function forecastTerms(s: GameState, d: DispatchDraft): ForecastTerms {
   const w = R_.weights;
   const A = S.reduce((a, v, i) => a + v * (w[i] ?? 0), 0) + I_ + C + T + G - F - R;
   const D = prof.difficulty;
-  return { S, I: I_, C, T, G, F, R, A, D, M: A - D };
+  return { S, I: I_, C, T, G, F, R, A, D, M: A - D, support };
 }
 
 const clamp = (lo: number, hi: number, v: number) => Math.min(hi, Math.max(lo, v));
@@ -206,7 +213,8 @@ export function riskLevel(s: GameState, d: DispatchDraft): number {
   const t = forecastTerms(s, d);
   const inc = s.incidents.find((i) => i.id === d.incidentId);
   const mods = groupMods(s, d.memberIds, d.commanderId, d.tactic, inc ? incidentProfile(inc).tags : []);
-  return Math.max(0, Math.min(4, tacticById(d.tactic).squadRisk + (t.F >= 2 ? 1 : 0) + (t.R > 0 ? 1 : 0) + mods.dRisk));
+  const base = clamp(0, 4, tacticById(d.tactic).squadRisk + (t.F >= 2 ? 1 : 0) + (t.R > 0 ? 1 : 0) + mods.dRisk);
+  return Math.max(0, base - Number(!!t.support.reliefId));
 }
 export const riskWord = (level: number) => RISK_WORD[Math.max(0, Math.min(4, level))]!;
 export function squadRisk(s: GameState, d: DispatchDraft): string {

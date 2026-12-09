@@ -35,6 +35,7 @@ import {
   expireDutyIncident, expireSandboxIncident, ignoreDutyIncident, openDistrictFollowUp, resolveSandboxOperation, startSandboxFieldAction,
 } from './sandbox';
 import { DEPLOYED, aliveStaff, citySafety, isOpen } from './selectors';
+import { advanceIntershift, applyIntershiftSupport, chooseIntershift, intershiftRestAtSettlement, setIntershiftRest, updateIntershiftOffers } from './intershift';
 import { advanceDistricts, cityState, DISTRICT_SUPPORT_COST_RE, nextSettlementAt, SANDBOX_CYCLE_MINUTES, SANDBOX_EMERGENCY_RESERVE_RE, SANDBOX_WAIT_MINUTES, sandboxFunding, setDistrictPatrol, setDistrictSupport, supportedDistricts } from './sandboxCity';
 import type { Command, CommandResult, GameState, Incident, Squad, Transaction, TransactionKind } from './types';
 
@@ -121,6 +122,17 @@ export function reduce(state: GameState, command: Command): CommandResult {
       const why = setDistrictPatrol(s, command.districtId, command.enabled);
       return why ? reject(why) : { ok: true, state: s };
     }
+    case 'CHOOSE_INTERSHIFT': {
+      const why = chooseIntershift(s, command.lane, command.until, command.choice,
+        (amount, note) => post(s, 'intershift', amount, note), (type, text, ids) => log(s, type, text, ids));
+      if (why) return reject(why);
+      refreshResearch(s);
+      return { ok: true, state: s };
+    }
+    case 'SET_INTERSHIFT_REST': {
+      const why = setIntershiftRest(s, command.enabled);
+      return why ? reject(why) : { ok: true, state: s };
+    }
     case 'WAIT_SANDBOX': {
       if (!s.sandbox || s.sandbox.defeatReason || s.phase !== 'ACTIVE') return reject('Ожидание доступно во время дежурства.');
       if (s.sandbox.result || pendingDecision(s) || s.operationReports.some((r) => !r.seen)) return reject('Сначала примите решение или прочитайте отчёт.');
@@ -129,7 +141,7 @@ export function reduce(state: GameState, command: Command): CommandResult {
       for (let i = 0; i < SANDBOX_WAIT_MINUTES && !s.paused; i++) {
         advanceMinute(s);
         if (pendingDecision(s) || s.operationReports.some((r) => !r.seen)
-          || s.log.slice(-32).some((e) => e.id >= marker && ['operation_completed', 'evidence_analyzed', 'case_action', 'interrogation', 'permit_granted', 'permit_denied', 'sandbox_settled'].includes(e.type))) break;
+          || s.log.slice(-32).some((e) => e.id >= marker && ['operation_completed', 'evidence_analyzed', 'case_action', 'interrogation', 'permit_granted', 'permit_denied', 'sandbox_settled', 'intershift_done'].includes(e.type))) break;
         marker = s.nextIds.event;
       }
       returnHome(s, staffLog(s));
@@ -203,7 +215,7 @@ export function reduce(state: GameState, command: Command): CommandResult {
       }
       const fieldPermit = s.politics.permits.find((p) => p.caseId && p.incidentId === inc.id && p.status === 'granted');
       if (inc.sandbox?.actionId && fieldPermit) fieldPermit.status = 'used';
-      const cohesion = forecastTerms(s, draft).C;
+      const { C: cohesion, support } = forecastTerms(s, draft);
       // Ручной состав: выбранные переходят в этот отряд, не поехавшие остаются в резерве без отряда.
       // Кто не поехал из-за ранения, лечения или учёбы — помнит своё место и вернётся сам.
       for (const id of [...sq.memberIds]) {
@@ -224,6 +236,12 @@ export function reduce(state: GameState, command: Command): CommandResult {
         incidentId: inc.id, tactic: draft.tactic, commanderId: draft.commanderId, equipmentIds: [...equipmentIds], cohesion, forecast: plan.forecast,
         riskLevel: riskLevel(s, draft), phase: 'travel', timer: 0, stageIndex: 0, pDelta: 0, riskDelta: 0, civil: 0, evidence: 0, decisions: [],
       };
+      const work = s.sandbox?.intershift;
+      if (work && (support.kit || support.reliefId)) {
+        sq.operation.intershiftSupport = support;
+        if (support.kit) delete work.kitUntil;
+        if (support.reliefId) delete work.drill;
+      }
       inc.state = 'en_route';
       post(s, 'dispatch', -DISPATCH_COST, `Выезд «${sq.name}»: ${inc.title}`);
       log(s, 'squad_dispatched', `Отряд «${sq.name}» направлен: ${inc.title}. Тактика: ${tacticById(draft.tactic).label.toLowerCase()}. Прибытие ≈${Math.ceil(route.totalMinutes)} мин.`, memberIds);
@@ -787,6 +805,7 @@ function advanceMinute(s: GameState) {
   for (const sq of s.squads) {
     if (sq.status !== 'on_scene' || !sq.operation || arrived.has(sq.id)) continue;
     const opCommander = sq.operation.commanderId;
+    const support = sq.operation.intershiftSupport;
     const report = tickScene(s, sq);
     if (!report) continue;
     const word = report.outcome === 'success' ? 'успешно' : report.outcome === 'partial' ? 'частично' : 'провалена';
@@ -796,7 +815,10 @@ function advanceMinute(s: GameState) {
     const source = s.incidents.find((i) => i.id === report.incidentId);
     const tpl = source?.templateId;
     if (tpl && !source?.duty) openCaseFromReport(s, report, tpl, (type, text, ids) => log(s, type, text, ids));
-    if (s.mode === 'sandbox') resolveSandboxOperation(s, report);
+    if (s.mode === 'sandbox') {
+      if (support) applyIntershiftSupport(s, report, opCommander, support);
+      resolveSandboxOperation(s, report);
+    }
   }
   decidePermits(s, (t, x) => log(s, t, x));
   decideCasePermits(s, (t, x) => log(s, t, x));
@@ -831,8 +853,14 @@ function advanceMinute(s: GameState) {
     }
   }
   if (s.mode === 'sandbox') {
-    if (!s.sandbox?.defeatReason && s.minute >= nextSettlementAt(s)) settleSandboxShift(s);
+    if (s.sandbox && !s.sandbox.defeatReason) {
+      const lab = s.sandbox.intershift?.orders.find((o) => o.lane === 'lab');
+      advanceIntershift(s, (type, text, ids) => log(s, type, text, ids));
+      if (lab && lab.doneAt <= s.minute) refreshResearch(s);
+      if (s.minute >= nextSettlementAt(s)) settleSandboxShift(s);
+    }
     advanceSandboxMinute(s);
+    if (s.sandbox && !s.sandbox.defeatReason) updateIntershiftOffers(s);
     return;
   }
   if (s.minute >= BALANCE.shift.lengthMinutes) {
@@ -962,7 +990,8 @@ function settleSandboxShift(s: GameState) {
   const funded = programs.slice(0, Math.floor(available / supportCost));
   for (const id of funded) post(s, 'upkeep', -supportCost, `Поддержка района: ${districtById(id)?.name ?? id}`);
   if (funded.length < programs.length) log(s, 'sandbox_support_blocked', 'Часть районных программ пропустила расчёт: свободных денег не хватило.');
-  const basicSupply = s.equipment.find((item) => item.typeId === 'sedative' && item.state === 'consumed');
+  const requestedSupply = s.sandbox?.intershift?.orders.find((order) => order.choice === 'equipment')?.targetId;
+  const basicSupply = s.equipment.find((item) => item.typeId === 'sedative' && item.state === 'consumed' && item.id !== requestedSupply);
   if (s.facilities.tech >= 3 && basicSupply && s.economy.balance - reserved(s) >= toCents(1 + SANDBOX_EMERGENCY_RESERVE_RE)) {
     post(s, 'fabrication', -toCents(1), 'Мастерская пополнила комплект седативных зарядов');
     basicSupply.state = 'available';
@@ -974,6 +1003,7 @@ function settleSandboxShift(s: GameState) {
   s.shift += 1;
   cityState(s).settlementAt = s.minute + SANDBOX_CYCLE_MINUTES;
   advanceDistricts(s, funded);
+  intershiftRestAtSettlement(s, (type, text, ids) => log(s, type, text, ids));
   advanceBase(s);
   for (const id of cityState(s).production) {
     const batch = projectDef(id)?.fabricate;

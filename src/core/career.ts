@@ -3,6 +3,7 @@ import { toCents } from './content';
 import { medicalCapacity } from './facilities';
 import { bedsUsed } from './staff';
 import { isDone, projectDef } from './research';
+import { intershiftTaskOf } from './selectors';
 import type { GameState, OperationReport, Relation, Staff, StaffRole, Stats, TacticId } from './types';
 
 /**
@@ -63,6 +64,7 @@ export function courseBlocker(s: GameState, staffId: string, nodeId: string): st
   if (s.sandbox && s.research.some((r) => r.researcherId === p.id && !['completed', 'failed'].includes(r.status))) return 'Сотрудник ведёт исследование.';
   if (p.health === 'dead') return 'Сотрудник в архиве.';
   if (p.skills.includes(n.id)) return 'Уже изучено.';
+  if (intershiftTaskOf(s, p.id)) return 'Занят(а) на пересменке.';
   if (p.training) return `Уже идёт курс «${nodeById(p.training.nodeId)?.label}».`;
   const prev = NODES.find((x) => x.branch === n.branch && x.tier === n.tier - 1);
   if (prev && !p.skills.includes(prev.id)) return `Сначала «${prev.label}».`;
@@ -143,6 +145,7 @@ export function organBlocker(s: GameState, staffId: string, organId: string): st
   if (m.used + o.load > m.capacity) return `Метаболическая нагрузка: ${m.used + o.load} из ${m.capacity}.`;
   if (p.health !== 'healthy' && p.health !== 'fatigued') return 'Установка только здоровому сотруднику.';
   if (onMission(s, p.id)) return 'Сотрудник на задании.';
+  if (intershiftTaskOf(s, p.id)) return 'Занят(а) на пересменке.';
   if (p.training) return 'Сотрудник на курсе.';
   if (s.medical.patients.some((x) => x.staffId === p.id)) return 'Сотрудник уже в клинике.';
   if (bedsUsed(s) >= medicalCapacity(s).beds) return 'Нет свободного места в клинике для реабилитации.';
@@ -210,6 +213,13 @@ export function relationsOf(s: GameState, id: string) {
   return s.relations.filter((r) => r.a === id || r.b === id).map((r) => ({ other: r.a === id ? r.b : r.a, ...r }));
 }
 const bump = (r: Relation, f: 'trust' | 'teamwork' | 'loyalty', d: number) => { r[f] = clamp(-5, 5, r[f] + d); };
+
+export function debriefTrust(s: GameState, a: string, b: string) {
+  const pair = ensure(s, a, b);
+  const before = pair.trust;
+  bump(pair, 'trust', 1);
+  return pair.trust > before;
+}
 
 export function initialRelations(s: GameState) {
   const R = C.relations;

@@ -114,7 +114,8 @@ export function advanceConstruction(
 
 /** Техсектор чинит повреждённое снаряжение (по ID, детерминированно). */
 export function repairEquipment(s: GameState, log: (type: string, text: string) => void) {
-  const damaged = s.equipment.filter((u) => u.state === 'damaged').sort((a, b) => a.id.localeCompare(b.id));
+  const priority = s.sandbox?.intershift?.orders.find((o) => o.choice === 'equipment')?.targetId;
+  const damaged = s.equipment.filter((u) => u.state === 'damaged' && u.id !== priority).sort((a, b) => a.id.localeCompare(b.id));
   const n = Math.min(damaged.length, repairsPerShift(s));
   for (const u of damaged.slice(0, n)) u.state = 'available';
   if (n) log('equipment_repaired', `Технический сектор отремонтировал снаряжение: ${n} ед.`);

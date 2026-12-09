@@ -7,7 +7,7 @@ import { AftermathList, IncidentHero } from '../shell/IncidentArt';
 import { useEffect, useMemo, useState } from 'react';
 import { DISPATCH_COST, DUTY_RESPONSE_LABEL, dutyTacticGuidance, ROLE_LABEL } from '../../core/content';
 import {
-  DISPATCH_RULES, EQUIPMENT_TYPES, TACTICS, bestCommander, civilianRiskWord, defaultDraft, equipmentType, forecastWord,
+  DISPATCH_RULES, EQUIPMENT_TYPES, TACTICS, bestCommander, civilianRiskWord, defaultDraft, equipmentType, forecastTerms, forecastWord,
   incidentProfile, memberBlocker, planDispatch, tacticBlocker, tacticById, type DispatchDraft,
 } from '../../core/dispatch';
 import { buildRoute, etaMinutes } from '../../core/map/graph';
@@ -51,6 +51,7 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
   const plan = useMemo(() => (draft ? planDispatch(game, draft) : null), [game, draft]);
   if (!inc) return null;
   const prof = incidentProfile(inc);
+  const support = draft && forecastTerms(game, draft).support;
   const groupNotes = draft ? groupMods(game, draft.memberIds, draft.commanderId, draft.tactic, prof.tags).notes : [];
   const district = districtById(inc.districtId)!;
   const cls = DISPATCH_RULES.classes[prof.incidentClass];
@@ -335,6 +336,8 @@ export function DispatchDialog({ game, incidentId, initialSquadId, onClose, onPr
                 <dt>Снаряжение</dt><dd data-testid="dispatch-gear">{draft.equipmentIds.map((id) => equipmentType(game.equipment.find((e) => e.id === id)?.typeId ?? '')?.label).join(', ') || 'нет'}</dd>
                 <dt>Стоимость</dt><dd>{formatRe(DISPATCH_COST)} РЕ</dd>
               </dl>
+              {support?.kit && <p className="hint">Подготовлен резервный комплект · +1 к снаряжению в пределах лимита.</p>}
+              {support?.reliefId && <p className="hint">Подготовлена смена командира · заместитель {nameOf(support.reliefId)} · риск группы −1 при ненулевом риске.</p>}
               {groupNotes.length > 0 && (
                 <ul className="plain-list group-notes" data-testid="group-notes">
                   {groupNotes.map((n) => <li key={n}>{n}</li>)}

@@ -58,6 +58,7 @@ export interface SquadOperation {
   riskLevel: number;
   /** W5: ход операции на месте */
   phase: OperationPhase;
+  intershiftSupport?: { kit: boolean; reliefId?: string };
   /** Минут до следующего события операции (решение или развязка) */
   timer: number;
   /** Номер следующей развилки (content/operations_v1.json → stages) */
@@ -224,6 +225,7 @@ export interface DutyIncidentLink {
   urgent: boolean;
   rewardRe: number;
   followUp?: boolean;
+  contactTip?: boolean;
   art?: string;
 }
 
@@ -302,6 +304,37 @@ export interface SandboxCityState {
   leads: Partial<Record<DistrictId, { sourceId: string; until: number }>>;
 }
 
+export type IntershiftLane = 'debrief' | 'district' | 'team' | 'lab';
+export type IntershiftChoice = 'review' | 'talk' | 'visit' | 'promise' | 'rest' | 'drill' | 'analysis' | 'equipment' | 'kit';
+export interface IntershiftOffer {
+  lane: IntershiftLane;
+  until: number;
+  districtId?: DistrictId;
+  reportId?: number;
+}
+export interface IntershiftOrder {
+  lane: IntershiftLane;
+  choice: IntershiftChoice;
+  staffIds: string[];
+  doneAt: number;
+  startsAt?: number;
+  districtId?: DistrictId;
+  caseId?: string;
+  targetId?: string;
+}
+export interface IntershiftState {
+  offers: IntershiftOffer[];
+  orders: IntershiftOrder[];
+  autoRest: boolean;
+  lastReportId?: number;
+  offeredShift: Partial<Record<IntershiftLane, number>>;
+  tips: Partial<Record<DistrictId, number>>;
+  review?: { caseId: string; until: number };
+  drill?: { staffIds: string[]; until: number };
+  kitUntil?: number;
+  recent: { at: number; text: string }[];
+}
+
 export interface SandboxState {
   unlockedDistricts: DistrictId[];
   controlledDistricts: DistrictId[];
@@ -317,6 +350,7 @@ export interface SandboxState {
   recovery: Record<string, number>;
   duty: SandboxDutyState;
   city?: SandboxCityState;
+  intershift?: IntershiftState;
   result: SandboxResult | null;
   defeatReason: string | null;
   sliceComplete: boolean;
@@ -348,7 +382,7 @@ export interface Incident {
 
 export type TransactionKind =
   | 'funding' | 'salary' | 'dispatch' | 'treatment' | 'hiring' | 'check' | 'training' | 'promotion' | 'implant'
-  | 'upkeep' | 'construction' | 'subsidy' | 'research' | 'fabrication' | 'permit_fee' | 'sanction' | 'deal' | 'expertise';
+  | 'upkeep' | 'construction' | 'subsidy' | 'research' | 'fabrication' | 'permit_fee' | 'sanction' | 'deal' | 'expertise' | 'intershift';
 
 /** W9: расследования (ТЗ §11). Статусы связей выводятся из анализа улик и не хранятся. */
 export type AnalysisResult = 'none' | 'confirmed' | 'inconclusive' | 'forgery' | 'misled';
@@ -649,6 +683,8 @@ export type Command =
   | { type: 'SET_DISTRICT_SUPPORT'; districtId: DistrictId; enabled: boolean }
   | { type: 'SET_DISTRICT_PATROL'; districtId: DistrictId; enabled: boolean }
   | { type: 'WAIT_SANDBOX' }
+  | { type: 'CHOOSE_INTERSHIFT'; lane: IntershiftLane; until: number; choice: IntershiftChoice | 'dismiss' }
+  | { type: 'SET_INTERSHIFT_REST'; enabled: boolean }
   | { type: 'BUY_SANDBOX_SQUAD' }
   | { type: 'DELEGATE_DUTY_INCIDENT'; incidentId: string }
   | { type: 'IGNORE_DUTY_INCIDENT'; incidentId: string }

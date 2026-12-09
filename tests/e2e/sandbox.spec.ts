@@ -292,3 +292,36 @@ test('tablet staff dossier keeps biological tiles and relationship meters in the
     expect(overflow, `${viewport.width} × ${viewport.height}`).toEqual([]);
   }
 });
+
+test('intershift shows the trade-off, resolves a timed job and restores preferences', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('menu-sandbox').click();
+  await page.getByTestId('toggle-pause').click();
+  await page.getByTestId('sandbox-dock-toggle').click();
+  const panel = page.getByTestId('intershift');
+  await panel.locator('summary').first().click();
+
+  const team = page.getByTestId('intershift-offer-team');
+  const lab = page.getByTestId('intershift-offer-lab');
+  await expect(team).toContainText('риск группы −1');
+  await expect(lab).toContainText('занимает одну ячейку');
+  for (const card of [team, lab]) {
+    await expect.poll(() => card.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  }
+  await expect(panel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).resolves.toBe(true);
+  await panel.getByRole('checkbox', { name: /Автоотдых в резерве/ }).check();
+  await page.getByTestId('intershift-rest').click();
+  await expect(page.getByTestId('intershift-order-team')).toContainText('осталось');
+  await page.getByTestId('sandbox-wait').click();
+  await expect(page.getByTestId('intershift-order-team')).toHaveCount(0);
+  await panel.getByText('Последние итоги').click();
+  await expect(page.getByTestId('intershift-results')).toContainText('усталость');
+
+  await page.reload();
+  await expect(page.getByTestId('menu-sandbox')).toContainText('Сохранённый сценарий');
+  await page.getByTestId('menu-sandbox').click();
+  await page.getByTestId('sandbox-dock-toggle').click();
+  await page.getByTestId('intershift').locator('summary').first().click();
+  await expect(page.getByRole('checkbox', { name: /Автоотдых в резерве/ })).toBeChecked();
+  await expect(page.getByTestId('intershift-order-team')).toHaveCount(0);
+});

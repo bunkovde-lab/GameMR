@@ -108,7 +108,7 @@ export function dutyProfileFor(inc: Incident): DutyOperationalProfile | null {
     difficulty: profile.difficulty + (inc.duty.followUp ? 4 : inc.duty.urgent ? 2 : 0),
     requirements: [...profile.requirements],
     requiredRoles: role ? [role] : [],
-    intel: profile.intel,
+    intel: profile.intel + Number(!!inc.duty?.contactTip),
     tacticFit: { ...profile.tacticFit },
     tags: [...profile.tags],
     known: '',
